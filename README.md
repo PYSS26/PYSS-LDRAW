@@ -88,6 +88,8 @@ Three levels, set in **Apps Script → Project Settings → Script Properties**:
 | `OWNER_NAME` | your name (optional) | shown in the **By** column for your actions |
 | `ADMIN_PINS` | `Ravi:483920, Suresh:771204` | **Admins** – sell, cancel only their own sales, reminders, record dues payments |
 
+| `VIEWER_PINS` | `Committee:550192, Anil:660011` | **Viewers** – see the admin-only parts (categories, WhatsApp numbers) and send reminders, but cannot sell, cancel or record payments |
+
 Everyone else just opens the link and views. Every sale and payment records
 who made it in a **By** column (added automatically). To remove an admin,
 delete their `Name:PIN` from `ADMIN_PINS`; nothing else changes. PIN

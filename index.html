@@ -336,8 +336,9 @@ const sellOn=APPS_SCRIPT_URL&&!APPS_SCRIPT_URL.startsWith('__');
 let PIN=ls('pyssDrawPin')||'',sale=null,cancelAsk=null;
 // Who the PIN belongs to, as told by the sheet script: {role:'owner'|'admin', name}
 let WHO=(()=>{try{return JSON.parse(ls('pyssDrawWho')||'null')}catch(e){return null}})();
-function canSell(){return sellOn&&!!PIN}
-function canCancel(t){if(!WHO)return true;                    // unknown yet: the script decides
+function isViewer(){return !!WHO&&WHO.role==='viewer'}
+function canSell(){return sellOn&&!!PIN&&!isViewer()}
+function canCancel(t){if(isViewer())return false;if(!WHO)return true;                    // unknown yet: the script decides
  return WHO.role==='owner'||(!!t.by&&t.by===WHO.name)}
 function setWho(w){WHO=w;ls('pyssDrawWho',w?JSON.stringify(w):'');drawWho()}
 function signOut(){PIN='';ls('pyssDrawPin','');ADMIN=null;CATS={};REM=null;setWho(null);render();if(typeof drawRem==='function')drawRem()}
@@ -350,6 +351,7 @@ async function loadAdmin(){if(!sellOn||!PIN)return;
   else ADMIN={};                                            // no private sheet yet: nothing extra to show
   render();if(REM){REM.contacts=ADMIN;drawRem()}}catch(e){}}
 function drawWho(){const el=document.getElementById('whoBar');if(!el)return;
+ const sb=document.getElementById('sellBtn');if(sb)sb.hidden=!sellOn||isViewer();
  const rb=document.getElementById('remBtn');try{if(rb)rb.hidden=!(sellOn&&PIN&&REMINDERS_ON)}catch(e){}
  if(!sellOn){el.hidden=true;return}
  if(!PIN){el.hidden=false;
@@ -362,13 +364,13 @@ function drawWho(){const el=document.getElementById('whoBar');if(!el)return;
     else toast(r&&r.error==='bad_pin'?'That PIN is wrong':r&&r.error==='locked'?'Too many wrong PINs. Try again in 10 minutes':"Couldn't reach the sheet script")}}
   else document.getElementById('siOpen').onclick=()=>{signingIn=true;drawWho()};
   return}
- el.hidden=false;el.innerHTML=`Signed in${WHO&&WHO.name?' as <b>'+esc(WHO.name)+'</b>':''}${WHO?` <span class="role ${WHO.role}">${WHO.role==='owner'?'Owner':'Admin'}</span>`:''} <button type="button" class="linkbtn" id="signOut">Sign out</button>`;
+ el.hidden=false;el.innerHTML=`Signed in${WHO&&WHO.name?' as <b>'+esc(WHO.name)+'</b>':''}${WHO?` <span class="role ${WHO.role}">${WHO.role==='owner'?'Owner':WHO.role==='viewer'?'Viewer':'Admin'}</span>`:''} <button type="button" class="linkbtn" id="signOut">Sign out</button>`;
  document.getElementById('signOut').onclick=signOut}
 async function checkWho(pin){try{const r=await callScript({action:'check',pin:pin||PIN});
   if(r.ok)setWho({role:r.role||'owner',name:r.name||''});   // older script: no role, full access as before
   else if(r.error==='bad_pin')signOut()}catch(e){}}
 document.getElementById('memList').innerHTML=Object.entries(MEM).sort((a,b)=>a[1][0].localeCompare(b[1][0])).map(([sn,m])=>`<option value="${esc(m[0])} · S/N ${sn}">${esc(m[1])} · ${esc(m[2])}</option>`).join('');
-const sellBtn=document.getElementById('sellBtn');sellBtn.hidden=!sellOn;
+const sellBtn=document.getElementById('sellBtn');sellBtn.hidden=!sellOn||isViewer();
 sellBtn.onclick=()=>openSale(sel&&!T[sel]?sel:null);
 function firstFree(){for(let n=1;n<=TOTAL;n++)if(!T[n])return n;return ''}
 function openSale(no){sale={no:no||firstFree(),buyer:'',block:'',country:'',type:'Paid',date:today(),err:'',busy:false};drawSale();
@@ -402,7 +404,7 @@ async function callScript(payload){let r;try{r=await fetch(APPS_SCRIPT_URL,{meth
   // Google answered with a page instead of data: show its message so the setup problem can be fixed
   const msg=text.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&[a-z#0-9]+;/gi,' ').replace(/\s+/g,' ').trim().slice(0,160);
   return {ok:false,error:'script_error',message:msg||('HTTP '+r.status)}}}
-const ERR={not_yours:'Only the admin who sold this ticket, or the owner, can cancel it.',busy:'Another sale is being saved. Try again in a moment.',bad_pin:'That PIN is wrong.',locked:'Too many wrong PINs. Try again in 10 minutes.',taken:'That ticket is already sold. Pick another number.',bad_ticket:'Ticket number must be 1 to '+TOTAL+'.',no_tab:'The sheet has no Tickets tab.',no_column:'The Tickets tab needs a "Ticket No" heading in row 1.',no_name:"Enter the buyer's name.",no_pin_set:'No PIN is set in the Apps Script yet (Project Settings → Script Properties → PIN).',not_sold:'That ticket is not sold.'};
+const ERR={not_allowed:'This PIN can view and send reminders, but not sell or cancel tickets. Ask an admin.',not_yours:'Only the admin who sold this ticket, or the owner, can cancel it.',busy:'Another sale is being saved. Try again in a moment.',bad_pin:'That PIN is wrong.',locked:'Too many wrong PINs. Try again in 10 minutes.',taken:'That ticket is already sold. Pick another number.',bad_ticket:'Ticket number must be 1 to '+TOTAL+'.',no_tab:'The sheet has no Tickets tab.',no_column:'The Tickets tab needs a "Ticket No" heading in row 1.',no_name:"Enter the buyer's name.",no_pin_set:'No PIN is set in the Apps Script yet (Project Settings → Script Properties → PIN).',not_sold:'That ticket is not sold.'};
 saleEl.addEventListener('submit',async e=>{e.preventDefault();if(sale.busy)return;readSale();
  const no=Math.round(+sale.no),sn=buyerSn(sale.buyer),pin=PIN||sale.pin||'';
  if(!pin){sale.err='Enter the treasurer PIN.';drawSale();return}

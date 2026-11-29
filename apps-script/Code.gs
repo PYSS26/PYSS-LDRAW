@@ -6,6 +6,8 @@
  *  2. Project Settings (gear) → Script Properties → add:
  *       OWNER_PIN   your own PIN (owner: can do everything, cancel any sale)
  *       OWNER_NAME  optional, your name as shown in the "By" column (default "Owner")
+ *       VIEWER_PINS "Name:PIN" separated by commas, same format: can see the admin-only parts
+ *                   (categories, WhatsApp) and send reminders, but cannot sell, cancel or record payments
  *       ADMIN_PINS  one entry per admin, "Name:PIN" separated by commas,
  *                   e.g.  Ravi:483920, Suresh:771204
  *                   (admins sell, record payments, send reminders, cancel only their own sales)
@@ -62,12 +64,19 @@ function whoIs(pin) {
     const name = clean(a.slice(0, k)), apin = a.slice(k + 1).trim();
     if (apin && pin === apin) return { role: 'admin', name: name || 'Admin' };
   }
+  const viewers = String(p.getProperty('VIEWER_PINS') || '').split(/[,;\n]/);
+  for (let i = 0; i < viewers.length; i++) {
+    const a = viewers[i], k = a.lastIndexOf(':');
+    if (k < 1) continue;
+    const name = clean(a.slice(0, k)), vpin = a.slice(k + 1).trim();
+    if (vpin && pin === vpin) return { role: 'viewer', name: name || 'Viewer' };
+  }
   return null;
 }
 
 function anyPinSet() {
   const p = PropertiesService.getScriptProperties();
-  return !!(p.getProperty('OWNER_PIN') || p.getProperty('PIN') || String(p.getProperty('ADMIN_PINS') || '').indexOf(':') > 0);
+  return !!(p.getProperty('OWNER_PIN') || p.getProperty('PIN') || String(p.getProperty('ADMIN_PINS') || '').indexOf(':') > 0 || String(p.getProperty('VIEWER_PINS') || '').indexOf(':') > 0);
 }
 
 // Column -> field map for a heading row, using the given heading table.
@@ -170,7 +179,8 @@ function doGet() {
     app: 'PYSS Bumper Draw',
     pinSet: anyPinSet(),
     ownerPin: !!(p.getProperty('OWNER_PIN') || p.getProperty('PIN')),
-    admins: String(p.getProperty('ADMIN_PINS') || '').split(/[,;\n]/).filter(a => a.indexOf(':') > 0).length
+    admins: String(p.getProperty('ADMIN_PINS') || '').split(/[,;\n]/).filter(a => a.indexOf(':') > 0).length,
+    viewers: String(p.getProperty('VIEWER_PINS') || '').split(/[,;\n]/).filter(a => a.indexOf(':') > 0).length
   };
   try {
     const ss = book();
@@ -223,6 +233,11 @@ function handle(e) {
     }
 
     if (d.action === 'check') return out({ ok: true, role: who.role, name: who.name });
+
+    // Viewers can look and send reminders, but cannot change tickets or payments.
+    if (who.role === 'viewer' && d.action !== 'contacts' && d.action !== 'mark') {
+      return out({ ok: false, error: 'not_allowed' });
+    }
 
     if (d.action === 'pay') return out(recordPayment(d, who));
 
