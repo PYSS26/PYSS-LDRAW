@@ -51,6 +51,8 @@ h1{margin:2px 0 0;font-size:30px;line-height:1;font-weight:800;letter-spacing:-.
 .filters{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
 .chip{border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:6px 12px;font:700 13px var(--sans);cursor:pointer}
 .chip.on{background:var(--ink);border-color:var(--ink);color:#fff}
+.rsel{flex:1;min-width:0;border:1px solid var(--line);background:#fff;color:var(--ink);border-radius:999px;padding:7px 10px;font:700 13px var(--sans)}
+.rsel.on{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
 input[type=search]{width:100%;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:#fff;color:var(--ink);font:15px var(--sans);margin-bottom:10px}
 .grid{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
 .tk{aspect-ratio:1;max-width:100%;border-radius:8px;border:1px dashed #d8cdb3;background:#fffdf8;color:#8f8163;--fs:20px;font:800 var(--fs) var(--sans);letter-spacing:-.02em;font-variant-numeric:tabular-nums;cursor:pointer;padding:0;display:flex;align-items:center;justify-content:center}
@@ -448,12 +450,17 @@ function waLink(sn,c){const left=TOTAL-Object.keys(T).length;
  const txt=remMsg().replace(/\{name\}/g,titleName(MEM[sn][0])).replace(/\{left\}/g,left).replace(/\{link\}/g,location.origin+location.pathname);
  return 'https://wa.me/'+c.phone+'?text='+encodeURIComponent(txt)}
 function remRows(){const C=REM.contacts,has=new Set(Object.values(T).filter(t=>t.sn).map(t=>+t.sn));
- const sns=Object.keys(C).map(Number).filter(sn=>MEM[sn]&&C[sn].phone).sort((a,b)=>MEM[a][0].localeCompare(MEM[b][0]));
- const todo=sns.filter(sn=>!has.has(sn)),missing=Object.keys(MEM).length-sns.length;
+ const all=Object.keys(C).map(Number).filter(sn=>MEM[sn]&&C[sn].phone).sort((a,b)=>MEM[a][0].localeCompare(MEM[b][0]));
+ const uniq=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>x.localeCompare(y));
+ const countries=uniq(all.map(sn=>MEM[sn][2]));if(REM.country&&!countries.includes(REM.country))REM.country='';
+ const inC=all.filter(sn=>!REM.country||MEM[sn][2]===REM.country);
+ const blocks=uniq(inC.map(memberBlock));if(REM.block&&!blocks.includes(REM.block))REM.block='';
+ const sns=inC.filter(sn=>!REM.block||memberBlock(sn)===REM.block);   // country + block narrow every list below
+ const todo=sns.filter(sn=>!has.has(sn)),missing=Object.keys(MEM).length-all.length;
  const cats=[...new Set(sns.flatMap(sn=>CATS[sn]||[]))].sort();
  const f=REM.filter||'todo',list=f==='all'?sns:f.startsWith('cat:')?sns.filter(sn=>(CATS[sn]||[]).includes(f.slice(4))):todo;
  const sent=list.filter(sn=>C[sn].reminded).length;
- return {list,todo,sns,missing,sent,has,cats}}
+ return {list,todo,sns,missing,sent,has,cats,countries,blocks,inC,all}}
 function drawRem(){if(!REM){remSec.hidden=true;remSec.innerHTML='';return}
  let h=`<div class="rem"><h2>WhatsApp reminders <small><button type="button" class="ibtn" data-rclose>Close</button></small></h2>`;
  if(!REM.contacts){
@@ -463,14 +470,18 @@ function drawRem(){if(!REM){remSec.hidden=true;remSec.innerHTML='';return}
   else h+=`<button class="ibtn solid" type="button" data-rload>Load members</button>`;
   if(REM.err)h+=`<div class="err">${esc(REM.err)}</div>`;
   remSec.innerHTML=h+'</div>';return}
- const {list,todo,sns,missing,sent,has,cats}=remRows(),f=REM.filter||'todo';
+ const {list,todo,sns,missing,sent,has,cats,countries,blocks,inC,all}=remRows(),f=REM.filter||'todo';
+ const cnt=(a,k)=>a.filter(k).length;
+ const sel=(key,label,opts,from,get)=>`<select class="rsel ${REM[key]?'on':''}" data-rsel="${key}" aria-label="${label}"><option value="">All ${label.toLowerCase()} (${from.length})</option>${opts.map(o=>`<option value="${esc(o)}" ${REM[key]===o?'selected':''}>${esc(o)} (${cnt(from,sn=>get(sn)===o)})</option>`).join('')}</select>`;
  h+=`<label class="hint" for="remMsg">Message ( {name}, {left} and {link} are filled in for each member )</label><textarea id="remMsg">${esc(remMsg())}</textarea>
   <div class="hint"><button type="button" class="ibtn" data-rreset>Reset message</button></div>
+  <div class="filters">${sel('country','Countries',countries,all,sn=>MEM[sn][2])}${sel('block','Blocks',blocks,inC,memberBlock)}</div>
   <div class="filters"><button class="chip ${f==='todo'?'on':''}" data-rf="todo">Not bought yet (${todo.length})</button><button class="chip ${f==='all'?'on':''}" data-rf="all">Everyone (${sns.length})</button>${cats.map(c=>`<button class="chip ${f==='cat:'+c?'on':''}" data-rf="cat:${esc(c)}">${esc(c)} (${sns.filter(sn=>(CATS[sn]||[]).includes(c)).length})</button>`).join('')}</div>
   <div class="hint">${sent} of ${list.length} reminded${missing>0?` · ${missing} members have no number in the contacts sheet`:''}</div><div id="remList">`;
- h+=list.length?list.map(sn=>{const c=REM.contacts[sn],m=MEM[sn];return `<div class="rrow ${c.reminded?'done':''}"><div class="w"><b>${esc(m[0])}${catTags(sn)}</b><span>${esc(m[1])} · ${esc(m[2])} · +${esc(c.phone)}${has.has(sn)?' · has a ticket':''}${c.reminded?` · <span class="ok">reminded ${esc(fd(c.reminded))}</span>`:''}</span></div><a class="wa" href="${esc(waLink(sn,c))}" target="_blank" rel="noopener" data-rsn="${sn}">${c.reminded?'Send again':'WhatsApp'}</a></div>`}).join(''):'<div class="empty">Everyone in the contacts sheet already has a ticket. 🎉</div>';
+ h+=list.length?list.map(sn=>{const c=REM.contacts[sn],m=MEM[sn];return `<div class="rrow ${c.reminded?'done':''}"><div class="w"><b>${esc(m[0])}${catTags(sn)}</b><span>${esc(memberBlock(sn))} · ${esc(m[2])} · +${esc(c.phone)}${has.has(sn)?' · has a ticket':''}${c.reminded?` · <span class="ok">reminded ${esc(fd(c.reminded))}</span>`:''}</span></div><a class="wa" href="${esc(waLink(sn,c))}" target="_blank" rel="noopener" data-rsn="${sn}">${c.reminded?'Send again':'WhatsApp'}</a></div>`}).join(''):`<div class="empty">${f==='todo'&&sns.length?'Everyone here already has a ticket. 🎉':'No members match these filters.'}</div>`;
  remSec.innerHTML=h+'</div></div>'}
 remSec.addEventListener('submit',e=>{e.preventDefault();const p=document.getElementById('remPin').value.trim();if(p)loadContacts(p)});
+remSec.addEventListener('change',e=>{const k=e.target.dataset.rsel;if(!k||!REM)return;REM[k]=e.target.value;if(k==='country')REM.block='';drawRem()});
 remSec.addEventListener('input',e=>{if(e.target.id!=='remMsg')return;ls('pyssRemMsg',e.target.value);
  document.querySelectorAll('#remList .wa').forEach(a=>{const sn=+a.dataset.rsn;a.href=waLink(sn,REM.contacts[sn])})});
 remSec.addEventListener('click',e=>{const b=e.target.closest('[data-rclose],[data-rload],[data-rreset],[data-rf],[data-rsn]');if(!b)return;
