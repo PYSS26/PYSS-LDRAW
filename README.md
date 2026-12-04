@@ -99,6 +99,13 @@ The older single `PIN` property keeps working as the owner PIN until
 `OWNER_PIN` is set; delete it afterwards. The app shows "Signed in as …
 Owner/Admin" with a **Sign out** link.
 
+## Adding a new member
+
+Add a row to the sheet's **Members** tab with the next **S/N** (the app's
+list has 1–109), a **Name**, and **Block** and **Country**. On the next
+refresh the app adds them to the buyer list, the ticket list and WhatsApp
+reminders (add their S/N and number to the contacts sheet too).
+
 ## Admin-only: categories and WhatsApp
 
 Member categories (e.g. `Admin`, `Former admin 2024–2026`) and WhatsApp
