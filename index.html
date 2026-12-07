@@ -462,8 +462,9 @@ document.getElementById('detail').addEventListener('click',async e=>{const b=e.t
 // ---- WhatsApp reminders (treasurer only): opens each member's chat with the message typed ----
 const REMINDERS_ON=true;    // shown only to signed-in owner/admins
 const remBtn=document.getElementById('remBtn'),remSec=document.getElementById('remSec');remBtn.hidden=!(sellOn&&REMINDERS_ON&&PIN);
-const DEF_MSG="നമസ്കാരം {name} 🙏\n\nPYSS പുതുവത്സര മെമ്പർഷിപ്പ് കാമ്പയിന്റെ ഭാഗമായി *ബമ്പർ ഡ്രോ* നടത്തുന്നു.\n\n🎟️ ടിക്കറ്റ് ഒന്നിന് ₹500 മാത്രം\n🏆 ആകെ ₹45,000 സമ്മാനങ്ങൾ\n   ഒന്നാം സമ്മാനം ₹10,000\n   രണ്ടാം സമ്മാനം ₹5,000 (4 പേർക്ക്)\n   മൂന്നാം സമ്മാനം ₹3,000 (5 പേർക്ക്)\n\n🎁 *സ്പെഷ്യൽ ഓഫർ* 🎁\n*നവംബർ 18 മുതൽ ഡിസംബർ 31 വരെ 2 വർഷത്തെ മെമ്പർഷിപ്പ് അടക്കുന്നവർക്ക് ഒരു ടിക്കറ്റ് സൗജന്യം!*\n\nഇനി {left} ടിക്കറ്റുകൾ മാത്രം ബാക്കി. ഒഴിവുള്ള നമ്പറുകൾ ഇവിടെ കാണാം:\n{link}\n\nഇഷ്ടമുള്ള ടിക്കറ്റ് നമ്പർ മറുപടിയായി അയക്കുക.\n\n🏦 *പണം അടക്കാൻ:*\nName: Pravasi Yadhava Seva Samithi\nBank: Canara Bank\nBranch: Camp Bazar Main, Kannur\nA/c No: *0704101121750*\nIFSC: *CNRB0000704*\n\nനന്ദി! 🙏\n– PYSS കമ്മിറ്റി";
+const DEF_MSG="നമസ്കാരം {name} 🙏\n\nPYSS പുതുവത്സര മെമ്പർഷിപ്പ് കാമ്പയിന്റെ ഭാഗമായി *ബമ്പർ ഡ്രോ* നടത്തുന്നു.\n\n🎟️ ടിക്കറ്റ് ഒന്നിന് ₹500 മാത്രം\n🏆 ആകെ ₹45,000 സമ്മാനങ്ങൾ\n   ഒന്നാം സമ്മാനം ₹10,000\n   രണ്ടാം സമ്മാനം ₹5,000 (4 പേർക്ക്)\n   മൂന്നാം സമ്മാനം ₹3,000 (5 പേർക്ക്)\n\n🎁 *സ്പെഷ്യൽ ഓഫർ* 🎁\n*നവംബർ 18 മുതൽ ഡിസംബർ 31 വരെ 2 വർഷത്തെ മെമ്പർഷിപ്പ് അടക്കുന്നവർക്ക് ഒരു ടിക്കറ്റ് സൗജന്യം!*\n\n📋 നിങ്ങളുടെ മെമ്പർഷിപ്പ് കുടിശ്ശിക ഇവിടെ കാണാം:\n{duelink}\n\nഇനി {left} ടിക്കറ്റുകൾ മാത്രം ബാക്കി. ഒഴിവുള്ള നമ്പറുകൾ ഇവിടെ കാണാം:\n{link}\n\nഇഷ്ടമുള്ള ടിക്കറ്റ് നമ്പർ മറുപടിയായി അയക്കുക.\n\n🏦 *പണം അടക്കാൻ:*\nName: Pravasi Yadhava Seva Samithi\nBank: Canara Bank\nBranch: Camp Bazar Main, Kannur\nA/c No: *0704101121750*\nIFSC: *CNRB0000704*\n\nനന്ദി! 🙏\n– PYSS കമ്മിറ്റി";
 let REM=null;   // {contacts:{sn:{phone,reminded}}, all:false, err:'', busy:false}
+const DUES_URL='https://jijesh817.github.io/PYSS-Dues/';   // {duelink} opens this member's card in the Dues app
 const remMsg=()=>ls('pyssRemMsg')||DEF_MSG;
 const titleName=s=>String(s).toLowerCase().replace(/(^|[\s(.])([a-z])/g,(m,a,b)=>a+b.toUpperCase());
 const REM_ERR={no_contacts:'The script has no CONTACTS_SHEET_ID yet. Add it in Apps Script → Project Settings → Script Properties.',contacts_columns:'The contacts sheet needs an S/N column and a WhatsApp column in row 1.',bad_pin:'That PIN is wrong.',locked:'Too many wrong PINs. Try again in 10 minutes.'};
@@ -474,7 +475,7 @@ async function loadContacts(pin){REM.busy=true;REM.err='';drawRem();
   if(pin){PIN=pin;ls('pyssDrawPin',pin);if(!WHO)checkWho(pin);else drawWho()}ADMIN=REM.contacts=res.contacts||{};CATS={};Object.entries(ADMIN).forEach(([sn,c])=>{if(c.cats&&c.cats.length)CATS[sn]=c.cats});render();drawRem()}
  catch(e){REM.busy=false;REM.err="Couldn't reach the sheet script. Check your connection and try again.";drawRem()}}
 function waLink(sn,c){const left=TOTAL-Object.keys(T).length;
- const txt=remMsg().replace(/\{name\}/g,titleName(MEM[sn][0])).replace(/\{left\}/g,left).replace(/\{link\}/g,location.origin+location.pathname);
+ const txt=remMsg().replace(/\{name\}/g,titleName(MEM[sn][0])).replace(/\{left\}/g,left).replace(/\{link\}/g,location.origin+location.pathname).replace(/\{duelink\}/g,DUES_URL+'#m='+sn);
  return 'https://wa.me/'+c.phone+'?text='+encodeURIComponent(txt)}
 function remRows(){const C=REM.contacts,has=new Set(Object.values(T).filter(t=>t.sn).map(t=>+t.sn));
  const all=Object.keys(C).map(Number).filter(sn=>MEM[sn]&&C[sn].phone).sort((a,b)=>MEM[a][0].localeCompare(MEM[b][0]));
@@ -500,7 +501,7 @@ function drawRem(){if(!REM){remSec.hidden=true;remSec.innerHTML='';return}
  const {list,todo,sns,missing,sent,has,cats,countries,blocks,inC,all}=remRows(),f=REM.filter||'todo';
  const cnt=(a,k)=>a.filter(k).length;
  const sel=(key,label,opts,from,get)=>`<select class="rsel ${REM[key]?'on':''}" data-rsel="${key}" aria-label="${label}"><option value="">All ${label.toLowerCase()} (${from.length})</option>${opts.map(o=>`<option value="${esc(o)}" ${REM[key]===o?'selected':''}>${esc(o)} (${cnt(from,sn=>get(sn)===o)})</option>`).join('')}</select>`;
- h+=`<label class="hint" for="remMsg">Message ( {name}, {left} and {link} are filled in for each member )</label><textarea id="remMsg">${esc(remMsg())}</textarea>
+ h+=`<label class="hint" for="remMsg">Message ( {name}, {left}, {link} and {duelink} are filled in for each member )</label><textarea id="remMsg">${esc(remMsg())}</textarea>
   <div class="hint"><button type="button" class="ibtn" data-rreset>Reset message</button></div>
   <div class="filters">${sel('country','Countries',countries,all,sn=>MEM[sn][2])}${sel('block','Blocks',blocks,inC,memberBlock)}</div>
   <div class="filters"><button class="chip ${f==='todo'?'on':''}" data-rf="todo">Not bought yet (${todo.length})</button><button class="chip ${f==='all'?'on':''}" data-rf="all">Everyone (${sns.length})</button>${cats.map(c=>`<button class="chip ${f==='cat:'+c?'on':''}" data-rf="cat:${esc(c)}">${esc(c)} (${sns.filter(sn=>(CATS[sn]||[]).includes(c)).length})</button>`).join('')}</div>
