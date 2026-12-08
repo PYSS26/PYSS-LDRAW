@@ -480,15 +480,17 @@ function waLink(sn,c){const left=TOTAL-Object.keys(T).length;
 function remRows(){const C=REM.contacts,has=new Set(Object.values(T).filter(t=>t.sn).map(t=>+t.sn));
  const all=Object.keys(C).map(Number).filter(sn=>MEM[sn]&&C[sn].phone).sort((a,b)=>MEM[a][0].localeCompare(MEM[b][0]));
  const uniq=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>x.localeCompare(y));
- const countries=uniq(all.map(sn=>MEM[sn][2]));if(REM.country&&!countries.includes(REM.country))REM.country='';
- const inC=all.filter(sn=>!REM.country||MEM[sn][2]===REM.country);
+ const noPh=Object.keys(MEM).map(Number).filter(sn=>!(C[sn]&&C[sn].phone)).sort((a,b)=>MEM[a][0].localeCompare(MEM[b][0]));   // members with no WhatsApp number
+ const f=REM.filter||'todo',nn=f==='nonum',pool=nn?noPh:all;
+ const countries=uniq(pool.map(sn=>MEM[sn][2]));if(REM.country&&!countries.includes(REM.country))REM.country='';
+ const byC=a=>a.filter(sn=>!REM.country||MEM[sn][2]===REM.country),inC=byC(pool);
  const blocks=uniq(inC.map(memberBlock));if(REM.block&&!blocks.includes(REM.block))REM.block='';
- const sns=inC.filter(sn=>!REM.block||memberBlock(sn)===REM.block);   // country + block narrow every list below
- const todo=sns.filter(sn=>!has.has(sn)),missing=Object.keys(MEM).length-all.length;
+ const byB=a=>byC(a).filter(sn=>!REM.block||memberBlock(sn)===REM.block);   // country + block narrow every list below
+ const sns=byB(all),nos=byB(noPh),todo=sns.filter(sn=>!has.has(sn)),missing=noPh.length;
  const cats=[...new Set(sns.flatMap(sn=>CATS[sn]||[]))].sort();
- const f=REM.filter||'todo',list=f==='all'?sns:f.startsWith('cat:')?sns.filter(sn=>(CATS[sn]||[]).includes(f.slice(4))):todo;
- const sent=list.filter(sn=>C[sn].reminded).length;
- return {list,todo,sns,missing,sent,has,cats,countries,blocks,inC,all}}
+ const list=nn?nos:f==='all'?sns:f.startsWith('cat:')?sns.filter(sn=>(CATS[sn]||[]).includes(f.slice(4))):todo;
+ const sent=nn?0:list.filter(sn=>C[sn].reminded).length;
+ return {list,todo,sns,nos,nn,missing,sent,has,cats,countries,blocks,inC,all:pool}}
 function drawRem(){if(!REM){remSec.hidden=true;remSec.innerHTML='';return}
  let h=`<div class="rem"><h2>WhatsApp reminders <small><button type="button" class="ibtn" data-rclose>Close</button></small></h2>`;
  if(!REM.contacts){
@@ -498,21 +500,25 @@ function drawRem(){if(!REM){remSec.hidden=true;remSec.innerHTML='';return}
   else h+=`<button class="ibtn solid" type="button" data-rload>Load members</button>`;
   if(REM.err)h+=`<div class="err">${esc(REM.err)}</div>`;
   remSec.innerHTML=h+'</div>';return}
- const {list,todo,sns,missing,sent,has,cats,countries,blocks,inC,all}=remRows(),f=REM.filter||'todo';
+ const {list,todo,sns,nos,nn,missing,sent,has,cats,countries,blocks,inC,all}=remRows(),f=REM.filter||'todo';
  const cnt=(a,k)=>a.filter(k).length;
  const sel=(key,label,opts,from,get)=>`<select class="rsel ${REM[key]?'on':''}" data-rsel="${key}" aria-label="${label}"><option value="">All ${label.toLowerCase()} (${from.length})</option>${opts.map(o=>`<option value="${esc(o)}" ${REM[key]===o?'selected':''}>${esc(o)} (${cnt(from,sn=>get(sn)===o)})</option>`).join('')}</select>`;
  h+=`<label class="hint" for="remMsg">Message ( {name}, {left}, {link} and {duelink} are filled in for each member )</label><textarea id="remMsg">${esc(remMsg())}</textarea>
   <div class="hint"><button type="button" class="ibtn" data-rreset>Reset message</button></div>
   <div class="filters">${sel('country','Countries',countries,all,sn=>MEM[sn][2])}${sel('block','Blocks',blocks,inC,memberBlock)}</div>
-  <div class="filters"><button class="chip ${f==='todo'?'on':''}" data-rf="todo">Not bought yet (${todo.length})</button><button class="chip ${f==='all'?'on':''}" data-rf="all">Everyone (${sns.length})</button>${cats.map(c=>`<button class="chip ${f==='cat:'+c?'on':''}" data-rf="cat:${esc(c)}">${esc(c)} (${sns.filter(sn=>(CATS[sn]||[]).includes(c)).length})</button>`).join('')}</div>
-  <div class="hint">${sent} of ${list.length} reminded${missing>0?` · ${missing} members have no number in the contacts sheet`:''}</div><div id="remList">`;
+  <div class="filters"><button class="chip ${f==='todo'?'on':''}" data-rf="todo">Not bought yet (${todo.length})</button><button class="chip ${f==='all'?'on':''}" data-rf="all">Everyone (${sns.length})</button><button class="chip ${nn?'on':''}" data-rf="nonum">No WhatsApp (${nos.length})</button>${cats.map(c=>`<button class="chip ${f==='cat:'+c?'on':''}" data-rf="cat:${esc(c)}">${esc(c)} (${sns.filter(sn=>(CATS[sn]||[]).includes(c)).length})</button>`).join('')}</div>
+  <div class="hint">${nn?`${list.length} member${list.length===1?'':'s'} without a WhatsApp number. Collect their numbers and add them to the contacts sheet. ${list.length?'<button type="button" class="ibtn" data-rcopy>Copy list</button>':''}`:`${sent} of ${list.length} reminded${missing>0?` · <button type="button" class="linkbtn" data-rf="nonum">${missing} members have no number</button>`:''}`}</div><div id="remList">`;
+ if(nn){remSec.innerHTML=h+(list.length?list.map(sn=>{const m=MEM[sn];return `<div class="rrow"><div class="w"><b>${esc(m[0])}${catTags(sn)}</b><span>S/N ${sn} · ${esc(memberBlock(sn))} · ${esc(m[2])}${has.has(sn)?' · has a ticket':''}</span></div></div>`}).join(''):'<div class="empty">Everyone here has a WhatsApp number. 🎉</div>')+'</div></div>';return}
  h+=list.length?list.map(sn=>{const c=REM.contacts[sn],m=MEM[sn];return `<div class="rrow ${c.reminded?'done':''}"><div class="w"><b>${esc(m[0])}${catTags(sn)}</b><span>${esc(memberBlock(sn))} · ${esc(m[2])} · +${esc(c.phone)}${has.has(sn)?' · has a ticket':''}${c.reminded?` · <span class="ok">reminded ${esc(fd(c.reminded))}</span>`:''}</span></div><a class="wa" href="${esc(waLink(sn,c))}" target="_blank" rel="noopener" data-rsn="${sn}">${c.reminded?'Send again':'WhatsApp'}</a></div>`}).join(''):`<div class="empty">${f==='todo'&&sns.length?'Everyone here already has a ticket. 🎉':'No members match these filters.'}</div>`;
  remSec.innerHTML=h+'</div></div>'}
 remSec.addEventListener('submit',e=>{e.preventDefault();const p=document.getElementById('remPin').value.trim();if(p)loadContacts(p)});
 remSec.addEventListener('change',e=>{const k=e.target.dataset.rsel;if(!k||!REM)return;REM[k]=e.target.value;if(k==='country')REM.block='';drawRem()});
 remSec.addEventListener('input',e=>{if(e.target.id!=='remMsg')return;ls('pyssRemMsg',e.target.value);
  document.querySelectorAll('#remList .wa').forEach(a=>{const sn=+a.dataset.rsn;a.href=waLink(sn,REM.contacts[sn])})});
-remSec.addEventListener('click',e=>{const b=e.target.closest('[data-rclose],[data-rload],[data-rreset],[data-rf],[data-rsn]');if(!b)return;
+remSec.addEventListener('click',e=>{const b=e.target.closest('[data-rclose],[data-rload],[data-rreset],[data-rf],[data-rsn],[data-rcopy]');if(!b)return;
+ if('rcopy' in b.dataset){const {list}=remRows(),w=[REM.country,REM.block].filter(Boolean).join(' · ');
+  const txt=`PYSS – members without a WhatsApp number${w?' ('+w+')':''}\n`+list.map((sn,i)=>`${i+1}. ${MEM[sn][0]} – S/N ${sn}, ${memberBlock(sn)}, ${MEM[sn][2]}`).join('\n')+'\n\nPlease send their WhatsApp numbers (with country code).';
+  (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('Copied – paste into WhatsApp')).catch(()=>toast('Copy not allowed here'));return}
  if('rclose' in b.dataset){REM=null;drawRem();return}
  if('rload' in b.dataset){loadContacts();return}
  if('rreset' in b.dataset){ls('pyssRemMsg','');drawRem();return}
