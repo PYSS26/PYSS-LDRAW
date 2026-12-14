@@ -124,7 +124,8 @@ input[type=search]{width:100%;padding:10px 12px;border-radius:10px;border:1px so
 .go:disabled{opacity:.6;cursor:default}
 .dact{margin-top:10px;display:flex;gap:8px;flex-wrap:wrap}
 .dact .danger{border-color:#f3c3bd;color:#b42318}
-.rem textarea{width:100%;min-height:300px;font:14px/1.45 var(--ml);padding:10px;border:1px solid var(--line);border-radius:10px;color:var(--ink);background:#fff;resize:vertical}
+.rem details.msg{margin:0 0 10px}.rem details.msg summary{cursor:pointer;font:700 13px var(--sans);color:var(--ink);padding:4px 0}
+.rem .msgtxt{white-space:pre-wrap;font:14px/1.45 var(--ml);padding:10px;border:1px solid var(--line);border-radius:10px;color:var(--ink);background:#fafafa;max-height:320px;overflow:auto;margin-top:6px}
 .rem .hint{font-size:12px;color:var(--mut);margin:4px 0 10px}
 .rem .err{font-size:13px;color:#b42318;font-weight:600;margin:6px 0}
 .rem .pinrow{display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap}
@@ -466,7 +467,7 @@ const DEF_MSG="നമസ്കാരം {name} 🙏\n\nPYSS പുതുവത�
 let REM=null;   // {contacts:{sn:{phone,reminded}}, all:false, err:'', busy:false}
 const DUES_URL='https://pyss26.github.io/Pyss-Fund/';   // {duelink} opens this member's card in the Dues app
 const SOFT_LINE='🔔 *സോഫ്റ്റ് റിമൈൻഡർ* – ഒരിക്കൽ കൂടി ഓർമ്മിപ്പിക്കുന്നു 🙏\n\n';   // added at the top when a member was already reminded
-const remMsg=()=>ls('pyssRemMsg')||DEF_MSG;
+const remMsg=()=>DEF_MSG;   // fixed: admins can't edit the reminder message
 const titleName=s=>String(s).toLowerCase().replace(/(^|[\s(.])([a-z])/g,(m,a,b)=>a+b.toUpperCase());
 const REM_ERR={no_contacts:'The script has no CONTACTS_SHEET_ID yet. Add it in Apps Script → Project Settings → Script Properties.',contacts_columns:'The contacts sheet needs an S/N column and a WhatsApp column in row 1.',bad_pin:'That PIN is wrong.',locked:'Too many wrong PINs. Try again in 10 minutes.'};
 remBtn.onclick=()=>{if(!REMINDERS_ON)return;if(!REM)REM={contacts:null,filter:'todo',err:'',busy:false};remSec.hidden=false;drawRem();if(PIN&&!REM.contacts){if(ADMIN&&Object.keys(ADMIN).length)REM.contacts=ADMIN,drawRem();else loadContacts()}remSec.scrollIntoView({behavior:'smooth',block:'start'})};
@@ -505,8 +506,7 @@ function drawRem(){if(!REM){remSec.hidden=true;remSec.innerHTML='';return}
  const {list,todo,sns,nos,nn,missing,sent,has,cats,countries,blocks,inC,all}=remRows(),f=REM.filter||'todo';
  const cnt=(a,k)=>a.filter(k).length;
  const sel=(key,label,opts,from,get)=>`<select class="rsel ${REM[key]?'on':''}" data-rsel="${key}" aria-label="${label}"><option value="">All ${label.toLowerCase()} (${from.length})</option>${opts.map(o=>`<option value="${esc(o)}" ${REM[key]===o?'selected':''}>${esc(o)} (${cnt(from,sn=>get(sn)===o)})</option>`).join('')}</select>`;
- h+=`<label class="hint" for="remMsg">Message ( {name}, {left}, {link} and {duelink} are filled in for each member )</label><textarea id="remMsg">${esc(remMsg())}</textarea>
-  <div class="hint"><button type="button" class="ibtn" data-rreset>Reset message</button></div>
+ h+=`<details class="msg"><summary>See the message</summary><div class="msgtxt">${esc(remMsg().replace(/\{name\}/g,'(member name)').replace(/\{left\}/g,'(tickets left)').replace(/\{link\}/g,location.origin+location.pathname).replace(/\{duelink\}/g,DUES_URL+'#m=(S/N)'))}</div><div class="hint">The same message goes to everyone. A repeat reminder starts with "സോഫ്റ്റ് റിമൈൻഡർ".</div></details>
   <div class="filters">${sel('country','Countries',countries,all,sn=>MEM[sn][2])}${sel('block','Blocks',blocks,inC,memberBlock)}</div>
   <div class="filters"><button class="chip ${f==='todo'?'on':''}" data-rf="todo">Not bought yet (${todo.length})</button><button class="chip ${f==='all'?'on':''}" data-rf="all">Everyone (${sns.length})</button><button class="chip ${nn?'on':''}" data-rf="nonum">No WhatsApp (${nos.length})</button>${cats.map(c=>`<button class="chip ${f==='cat:'+c?'on':''}" data-rf="cat:${esc(c)}">${esc(c)} (${sns.filter(sn=>(CATS[sn]||[]).includes(c)).length})</button>`).join('')}</div>
   <div class="hint">${nn?`${list.length} member${list.length===1?'':'s'} without a WhatsApp number. Collect their numbers and add them to the contacts sheet. ${list.length?'<button type="button" class="ibtn" data-rcopy>Copy list</button>':''}`:`${sent} of ${list.length} reminded${missing>0?` · <button type="button" class="linkbtn" data-rf="nonum">${missing} members have no number</button>`:''}`}</div><div id="remList">`;
@@ -515,21 +515,19 @@ function drawRem(){if(!REM){remSec.hidden=true;remSec.innerHTML='';return}
  remSec.innerHTML=h+'</div></div>'}
 remSec.addEventListener('submit',e=>{e.preventDefault();const p=document.getElementById('remPin').value.trim();if(p)loadContacts(p)});
 remSec.addEventListener('change',e=>{const k=e.target.dataset.rsel;if(!k||!REM)return;REM[k]=e.target.value;if(k==='country')REM.block='';drawRem()});
-remSec.addEventListener('input',e=>{if(e.target.id!=='remMsg')return;ls('pyssRemMsg',e.target.value);
- document.querySelectorAll('#remList .wa').forEach(a=>{const sn=+a.dataset.rsn;a.href=waLink(sn,REM.contacts[sn])})});
-remSec.addEventListener('click',e=>{const b=e.target.closest('[data-rclose],[data-rload],[data-rreset],[data-rf],[data-rsn],[data-rcopy]');if(!b)return;
+remSec.addEventListener('click',e=>{const b=e.target.closest('[data-rclose],[data-rload],[data-rf],[data-rsn],[data-rcopy]');if(!b)return;
  if('rcopy' in b.dataset){const {list}=remRows(),w=[REM.country,REM.block].filter(Boolean).join(' · ');
   const txt=`PYSS – members without a WhatsApp number${w?' ('+w+')':''}\n`+list.map((sn,i)=>`${i+1}. ${MEM[sn][0]} – S/N ${sn}, ${memberBlock(sn)}, ${MEM[sn][2]}`).join('\n')+'\n\nPlease send their WhatsApp numbers (with country code).';
   (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('Copied – paste into WhatsApp')).catch(()=>toast('Copy not allowed here'));return}
  if('rclose' in b.dataset){REM=null;drawRem();return}
  if('rload' in b.dataset){loadContacts();return}
- if('rreset' in b.dataset){ls('pyssRemMsg','');drawRem();return}
  if(b.dataset.rf){REM.filter=b.dataset.rf;drawRem();return}
  if(b.dataset.rsn){const sn=+b.dataset.rsn,d=today();REM.contacts[sn].reminded=d;   // the link itself opens WhatsApp
   setTimeout(drawRem,300);callScript({action:'mark',pin:PIN,sn,date:d}).catch(()=>{})}});
 
 document.querySelector('.bank').addEventListener('click',e=>{const b=e.target.closest('[data-copy]');if(!b)return;
  (navigator.clipboard?navigator.clipboard.writeText(b.dataset.copy):Promise.reject()).then(()=>toast('Copied')).catch(()=>toast('Copy not allowed here'))});
+ls('pyssRemMsg','');   // drop any old edited message saved on this phone
 (()=>{const c=cached();if(c&&c.T)T=c.T;if(c&&c.N)addMembers(c.N)})();
 drawWho();if(sellOn&&PIN){if(!WHO)checkWho();loadAdmin()}
 render();load();
