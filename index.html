@@ -468,6 +468,10 @@ let REM=null;   // {contacts:{sn:{phone,reminded}}, all:false, err:'', busy:fals
 const DUES_URL='https://pyss26.github.io/Pyss-Fund/';   // {duelink} opens this member's card in the Dues app
 const SOFT_LINE='🔔 *സോഫ്റ്റ് റിമൈൻഡർ* – ഒരിക്കൽ കൂടി ഓർമ്മിപ്പിക്കുന്നു 🙏\n\n';   // added at the top when a member was already reminded
 const remMsg=()=>DEF_MSG;   // fixed: admins can't edit the reminder message
+// Members who get the reminder in English (S/N): 40 Anand Coonoor, 93 Ramakrishnan
+const EN_SN=new Set([40,93]);
+const EN_MSG="Hello {name} 🙏\n\nAs part of the PYSS New Year Membership Campaign, we are holding a *Bumper Draw*.\n\n🎟️ Only ₹500 per ticket\n🏆 Total prizes worth ₹45,000\n   First prize ₹10,000\n   Second prize ₹5,000 (for 4 people)\n   Third prize ₹3,000 (for 5 people)\n\n🎁 *Special offer* 🎁\n*Get one ticket free when you pay 2 years' membership between 18 November and 31 December!*\n\n📋 See your pending membership dues here:\n{duelink}\n\nOnly {left} tickets left. See the available numbers here:\n{link}\n\nReply with the ticket number you'd like.\n\n🏦 *To make the payment:*\nName: Pravasi Yadhava Seva Samithi\nBank: Canara Bank\nBranch: Camp Bazar Main, Kannur\nA/c No: *0704101121750*\nIFSC: *CNRB0000704*\n\nThank you! 🙏\n– PYSS Committee";
+const EN_SOFT='🔔 *Soft reminder* – just reminding you once again 🙏\n\n';
 const titleName=s=>String(s).toLowerCase().replace(/(^|[\s(.])([a-z])/g,(m,a,b)=>a+b.toUpperCase());
 const REM_ERR={no_contacts:'The script has no CONTACTS_SHEET_ID yet. Add it in Apps Script → Project Settings → Script Properties.',contacts_columns:'The contacts sheet needs an S/N column and a WhatsApp column in row 1.',bad_pin:'That PIN is wrong.',locked:'Too many wrong PINs. Try again in 10 minutes.'};
 remBtn.onclick=()=>{if(!REMINDERS_ON)return;if(!REM)REM={contacts:null,filter:'todo',err:'',busy:false};remSec.hidden=false;drawRem();if(PIN&&!REM.contacts){if(ADMIN&&Object.keys(ADMIN).length)REM.contacts=ADMIN,drawRem();else loadContacts()}remSec.scrollIntoView({behavior:'smooth',block:'start'})};
@@ -477,8 +481,8 @@ async function loadContacts(pin){REM.busy=true;REM.err='';drawRem();
   if(pin){PIN=pin;ls('pyssDrawPin',pin);if(!WHO)checkWho(pin);else drawWho()}ADMIN=REM.contacts=res.contacts||{};CATS={};Object.entries(ADMIN).forEach(([sn,c])=>{if(c.cats&&c.cats.length)CATS[sn]=c.cats});render();drawRem()}
  catch(e){REM.busy=false;REM.err="Couldn't reach the sheet script. Check your connection and try again.";drawRem()}}
 function waLink(sn,c){const left=TOTAL-Object.keys(T).length;
- const txt=remMsg().replace(/\{name\}/g,titleName(MEM[sn][0])).replace(/\{left\}/g,left).replace(/\{link\}/g,location.origin+location.pathname).replace(/\{duelink\}/g,DUES_URL+'#m='+sn);
- const msg=(c.reminded?SOFT_LINE:'')+txt;
+ const en=EN_SN.has(+sn),txt=(en?EN_MSG:remMsg()).replace(/\{name\}/g,titleName(MEM[sn][0])).replace(/\{left\}/g,left).replace(/\{link\}/g,location.origin+location.pathname).replace(/\{duelink\}/g,DUES_URL+'#m='+sn);
+ const msg=(c.reminded?(en?EN_SOFT:SOFT_LINE):'')+txt;
  return 'https://wa.me/'+c.phone+'?text='+encodeURIComponent(msg)}
 function remRows(){const C=REM.contacts,has=new Set(Object.values(T).filter(t=>t.sn).map(t=>+t.sn));
  const all=Object.keys(C).map(Number).filter(sn=>MEM[sn]&&C[sn].phone).sort((a,b)=>MEM[a][0].localeCompare(MEM[b][0]));
@@ -507,6 +511,7 @@ function drawRem(){if(!REM){remSec.hidden=true;remSec.innerHTML='';return}
  const cnt=(a,k)=>a.filter(k).length;
  const sel=(key,label,opts,from,get)=>`<select class="rsel ${REM[key]?'on':''}" data-rsel="${key}" aria-label="${label}"><option value="">All ${label.toLowerCase()} (${from.length})</option>${opts.map(o=>`<option value="${esc(o)}" ${REM[key]===o?'selected':''}>${esc(o)} (${cnt(from,sn=>get(sn)===o)})</option>`).join('')}</select>`;
  h+=`<details class="msg"><summary>See the message</summary><div class="msgtxt">${esc(remMsg().replace(/\{name\}/g,'(member name)').replace(/\{left\}/g,'(tickets left)').replace(/\{link\}/g,location.origin+location.pathname).replace(/\{duelink\}/g,DUES_URL+'#m=(S/N)'))}</div><div class="hint">The same message goes to everyone. A repeat reminder starts with "സോഫ്റ്റ് റിമൈൻഡർ".</div></details>
+  <details class="msg"><summary>English message (${[...EN_SN].filter(sn=>MEM[sn]).map(sn=>esc(MEM[sn][0])).join(', ')})</summary><div class="msgtxt">${esc(EN_MSG.replace(/\{name\}/g,'(member name)').replace(/\{left\}/g,'(tickets left)').replace(/\{link\}/g,location.origin+location.pathname).replace(/\{duelink\}/g,DUES_URL+'#m=(S/N)'))}</div></details>
   <div class="filters">${sel('country','Countries',countries,all,sn=>MEM[sn][2])}${sel('block','Blocks',blocks,inC,memberBlock)}</div>
   <div class="filters"><button class="chip ${f==='todo'?'on':''}" data-rf="todo">Not bought yet (${todo.length})</button><button class="chip ${f==='all'?'on':''}" data-rf="all">Everyone (${sns.length})</button><button class="chip ${nn?'on':''}" data-rf="nonum">No WhatsApp (${nos.length})</button>${cats.map(c=>`<button class="chip ${f==='cat:'+c?'on':''}" data-rf="cat:${esc(c)}">${esc(c)} (${sns.filter(sn=>(CATS[sn]||[]).includes(c)).length})</button>`).join('')}</div>
   <div class="hint">${nn?`${list.length} member${list.length===1?'':'s'} without a WhatsApp number. Collect their numbers and add them to the contacts sheet. ${list.length?'<button type="button" class="ibtn" data-rcopy>Copy list</button>':''}`:`${sent} of ${list.length} reminded${missing>0?` · <button type="button" class="linkbtn" data-rf="nonum">${missing} members have no number</button>`:''}`}</div><div id="remList">`;
