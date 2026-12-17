@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bliss Tours & Travels daybook</title>
-<meta name="claude:search" content="A daybook web app for a travel agency that records air, rail and other bookings with PNR, passenger, sector, ticket and airline, the net cost to the supplier, the net price from the customer and the margin, plus customer receipts and payments to suppliers or expenses. Shows totals, supplier balances and cash, GPay and bank transfer summaries, and exports to CSV. Looks like a crisp engineering datasheet with a cobalt title strip.">
+<meta name="claude:search" content="A daybook web app for a travel agency that records air, rail and other bookings with PNR, passenger, sector, ticket and airline, the net cost to the supplier, the net price from the customer and the margin, plus customer receipts and payments to suppliers or expenses, shared by the whole team through a Google Sheet. Shows totals, supplier balances and cash, GPay and bank transfer summaries, and exports to CSV. Looks like a crisp engineering datasheet with a cobalt title strip.">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@600;700&family=Inter:wght@400;500;600;700&display=swap">
 <style>
@@ -75,6 +75,8 @@ form .body{padding:16px 18px;display:grid;gap:16px}
 fieldset{border:1px solid var(--line);border-radius:10px;padding:12px 14px 14px;margin:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
 legend{font:700 15px "Space Grotesk",sans-serif;color:var(--cobt);padding:0 6px}
 .df{position:sticky;bottom:0;background:var(--bg);border-top:1px solid var(--line);padding:12px 18px;display:flex;flex-wrap:wrap;gap:8px;justify-content:space-between}
+.sync{font-size:14px}.sync button{min-height:36px;padding:0 12px;font-size:13px}
+.signin{max-width:420px;margin:24px auto}
 .err{color:var(--neg);font-size:14px;font-weight:600;margin:0}
 #toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:10px;display:flex;gap:12px;align-items:center;z-index:9;font-size:14px}
 #toast button{min-height:34px;background:transparent;color:inherit;border-color:currentColor}
@@ -99,7 +101,13 @@ legend{font:700 15px "Space Grotesk",sans-serif;color:var(--cobt);padding:0 6px}
  <button role="tab" data-v="settings" aria-selected="false" type="button">Settings</button>
 </div></nav>
 <main><div class="in">
+ <div class="banner sync" id="syncBar"></div>
+ <div class="banner" id="upBar" hidden></div>
+ <form class="panel signin" id="signin" hidden><h2>Sign in</h2><p class="note">Enter your PIN to open the shared daybook. Ask the owner for a PIN if you don't have one.</p>
+  <label>PIN<input type="password" id="pin" inputmode="numeric" autocomplete="current-password"></label>
+  <p class="err" id="pinErr" hidden></p><button class="pri" type="submit" id="pinBtn">Sign in</button></form>
  <div class="banner" id="sampleBar" hidden><span>These are sample entries so you can see how the daybook works.</span><button type="button" id="clearSample">Clear sample entries</button></div>
+ <div id="data" style="display:grid;gap:18px">
  <div class="kpis" id="kpis"></div>
  <div class="filters">
   <label>From date<input type="date" id="fFrom"></label>
@@ -120,8 +128,15 @@ legend{font:700 15px "Space Grotesk",sans-serif;color:var(--cobt);padding:0 6px}
    <div class="panel"><h2>Awaiting receipt from customer</h2><p class="note">Bookings with no date of receipt yet.</p><div class="scroll"><table id="waitT"></table></div></div>
   </div>
  </section>
+ </div>
 
  <section id="v-settings" hidden>
+  <div class="panel" style="margin-bottom:18px"><h2>Google Sheet</h2>
+   <p class="note" id="urlNote">Paste the web app link of the daybook script in your Google Sheet (it ends in <b>/exec</b>) so everyone shares the same entries. Setup steps are in the README.</p>
+   <label>Web app link<input id="sUrl" type="url" placeholder="https://script.google.com/macros/s/…/exec"></label>
+   <p class="err" id="urlErr" hidden></p>
+   <div class="acts"><button class="pri" type="button" id="sConnect">Connect</button><button type="button" id="sDisconnect">Disconnect</button></div>
+  </div>
   <div class="cols">
    <div class="panel"><h2>Suppliers</h2><p class="note">One per line. Used in the Net to pay supplier list and the "To whom" list.</p><textarea id="sSup"></textarea></div>
    <div class="panel"><h2>Expense heads</h2><p class="note">One per line, e.g. Electricity, Internet.</p><textarea id="sExp"></textarea></div>
@@ -129,7 +144,7 @@ legend{font:700 15px "Space Grotesk",sans-serif;color:var(--cobt);padding:0 6px}
   </div>
   <p class="note">Every list also has an <b>Others</b> choice, which asks for a name. Renaming an item here does not change entries already saved.</p>
   <div class="acts"><button class="pri" id="saveLists" type="button">Save lists</button></div>
-  <p class="note">Entries are saved in this browser on this device. Use <b>Backup</b> regularly and <b>Restore</b> to move them to another device.</p>
+  <p class="note" id="storeNote"></p>
  </section>
 </div></main>
 
@@ -181,7 +196,12 @@ legend{font:700 15px "Space Grotesk",sans-serif;color:var(--cobt);padding:0 6px}
 
 <script>
 {
-const KEY='blissDaybook.v1';
+// Optional: paste the Google Sheet web app link here so every device connects without using Settings.
+const SHEET_URL='';
+const KEY='blissDaybook.v1',CACHE='blissDaybook.sheet';
+const ls=(k,v)=>{try{if(v===undefined)return localStorage.getItem(k);if(v===null)localStorage.removeItem(k);else localStorage.setItem(k,v)}catch(e){return null}};
+let API=ls('blissSheetUrl')||SHEET_URL,PIN=ls('blissPin')||'',WHO=ls('blissWho')||'',synced=0,syncing=false,syncErr='';
+const online=()=>!!API;
 const MODES=['Cash','GP','Account transfer'];
 const MODE_L={Cash:'Cash',GP:'GP (Google Pay)','Account transfer':'Account transfer'};
 const DEF={services:['Airline ticket','Rail'],suppliers:['Supplier 1','Supplier 2','Supplier 3'],expenses:['Electricity','Internet']};
@@ -215,10 +235,51 @@ function sample(){const d=k=>{const t=new Date();t.setDate(t.getDate()-k);return
   b({date:d(1),service:'Others',serviceOther:'Visa service',pax:'Jose Thomas',paxCount:'1',netToPay:'6200',supplier:'Supplier 2',netFromCustomer:'7000',receiptDate:d(1),receiptMode:'Account transfer',reference:'IMPS 88102',payAmount:'5000',payTo:'Supplier 2',payMode:'Cash',payDetails:'Part payment'}),
   b({date:d(0),payAmount:'999',payTo:'Internet',payMode:'Account transfer',payDetails:'Broadband, December'})
  ]}
-function load(){try{S=JSON.parse(localStorage.getItem(KEY)||'null')}catch(e){S=null}
- if(!S||!Array.isArray(S.entries))S={entries:sample(),lists:JSON.parse(JSON.stringify(DEF)),sample:true};
+function localData(){try{const d=JSON.parse(ls(KEY)||'null');return d&&Array.isArray(d.entries)?d:null}catch(e){return null}}
+function load(){if(online()){let c=null;try{c=JSON.parse(ls(CACHE)||'null')}catch(e){}
+  if(c&&c.url===API&&Array.isArray(c.entries)){S={entries:c.entries,lists:c.lists,sample:false};synced=c.at||0}else{S={entries:[],lists:null,sample:false};synced=0}}
+ else{S=localData();if(!S)S={entries:sample(),lists:null,sample:true}}
  S.lists=Object.assign(JSON.parse(JSON.stringify(DEF)),S.lists||{})}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('Could not save in this browser. Use Backup to keep your entries.');return false}}
+function save(){if(online())return true;try{localStorage.setItem(KEY,JSON.stringify(S));return true}catch(e){toast('Could not save in this browser. Use Backup to keep your entries.');return false}}
+
+// ---------- Google Sheet ----------
+// The sheet holds plain names ("Akbar Travels", "Visa service"); the form keeps "Others" + the typed name.
+const MODE_IN={cash:'Cash',gp:'GP',gpay:'GP',googlepay:'GP',upi:'GP',accounttransfer:'Account transfer',banktransfer:'Account transfer',bank:'Account transfer',neft:'Account transfer',imps:'Account transfer'};
+function fromSheet(e,L){const o=Object.assign({},e),k=v=>String(v||'').toLowerCase().replace(/[^a-z]/g,'');
+ const pick=(f,of,list)=>{const v=o[f]||'';o[of]='';if(v&&!list.includes(v)){o[f]='Others';o[of]=v}};
+ pick('service','serviceOther',L.services);pick('supplier','supplierOther',L.suppliers);pick('payTo','payToOther',[...L.suppliers,...L.expenses]);
+ ['receiptMode','payMode'].forEach(f=>{if(o[f])o[f]=MODE_IN[k(o[f])]||o[f]});delete o.margin;return o}
+function toSheet(e){const o={};FIELDS.forEach(f=>o[f]=e[f]??'');o.id=e.id;o.service=svcOf(e);o.supplier=supOf(e);o.payTo=payToOf(e);delete o.serviceOther;delete o.supplierOther;delete o.payToOther;return o}
+function setRemote(r){const lists=Object.assign(JSON.parse(JSON.stringify(DEF)),r.lists||{});
+ S={entries:(r.entries||[]).map(e=>fromSheet(e,lists)),lists,sample:false};synced=Date.now();syncErr='';
+ if(r.who){WHO=r.who;ls('blissWho',WHO)}
+ ls(CACHE,JSON.stringify({url:API,at:synced,entries:S.entries,lists:S.lists}))}
+const ERR={bad_pin:'That PIN is not right.',locked:'Too many wrong PINs. Wait 10 minutes and try again.',busy:'Someone else is saving right now. Try again in a moment.',
+ changed:'Someone else changed this entry while you had it open. Close it and open it again to see their changes.',no_pins:'The sheet script has no STAFF_PINS yet: add them in Apps Script → Project Settings → Script Properties.',
+ bad_entry:'The entry needs a date.',bad_request:'The Google Sheet script did not understand the request. Update the script to the latest Code.gs.',network:'Could not reach the Google Sheet. Check the internet connection and try again.'};
+const errText=r=>ERR[r.error]||(r.error==='script_error'?'The Google Sheet script answered with an error: '+r.message:'Something went wrong ('+r.error+').');
+async function call(payload){let r;try{r=await fetch(API,{method:'POST',body:JSON.stringify(Object.assign({pin:PIN},payload))})}catch(e){return {ok:false,error:'network'}}
+ const text=await r.text();try{return JSON.parse(text)}catch(e){
+  const msg=text.replace(/<style[\s\S]*?<\/style>|<script[\s\S]*?<\/script>/gi,' ').replace(/<[^>]+>/g,' ').replace(/&[a-z#0-9]+;/gi,' ').replace(/\s+/g,' ').trim().slice(0,160);
+  return {ok:false,error:'script_error',message:msg||('HTTP '+r.status)}}}
+function signedOut(r){if(r&&(r.error==='bad_pin')){PIN='';ls('blissPin',null);render();return true}return false}
+async function sync(){if(!online()||!PIN||syncing)return;syncing=true;drawSync();
+ const r=await call({action:'list'});syncing=false;
+ if(r.ok){setRemote(r);render()}else{syncErr=errText(r);if(!signedOut(r))drawSync()}}
+function drawSync(){const b=$('syncBar');
+ if(!online()){b.innerHTML=`<span>Entries are saved on this device only. To share them with everyone, connect a Google Sheet in <b>Settings</b>.</span>`;return}
+ if(!PIN){b.innerHTML=`<span>Shared Google Sheet. Sign in with your PIN.</span>`;return}
+ const when=synced?(()=>{const m=Math.round((Date.now()-synced)/60000);return m<1?'just now':m<60?m+' min ago':new Date(synced).toLocaleString('en-IN',{dateStyle:'medium',timeStyle:'short'})})():'not yet';
+ b.innerHTML=`<span>${syncErr?`<b class="neg">${esc(syncErr)}</b> `:''}Shared Google Sheet${WHO?` · signed in as <b>${esc(WHO)}</b>`:''} · ${syncing?'updating…':'updated '+when}</span><span class="acts"><button type="button" id="refBtn"${syncing?' disabled':''}>Refresh</button><button type="button" id="outBtn">Sign out</button></span>`;
+ $('refBtn').onclick=sync;$('outBtn').onclick=()=>{PIN='';WHO='';ls('blissPin',null);ls('blissWho',null);ls(CACHE,null);S.entries=[];render()}}
+function drawUpload(){const d=localData(),b=$('upBar');
+ const show=online()&&PIN&&d&&!d.sample&&d.entries.length&&ls('blissUploaded')!==API;b.hidden=!show;if(!show)return;
+ b.innerHTML=`<span>${d.entries.length} entr${d.entries.length==1?'y is':'ies are'} saved on this device only. Add ${d.entries.length==1?'it':'them'} to the shared Google Sheet?</span><span class="acts"><button class="pri" type="button" id="upBtn">Upload to sheet</button><button type="button" id="upNo">Not now</button></span>`;
+ $('upNo').onclick=()=>{ls('blissUploaded',API);drawUpload()};
+ $('upBtn').onclick=async()=>{$('upBtn').disabled=true;$('upBtn').textContent='Uploading…';
+  if(d.lists)await call({action:'lists',lists:Object.assign({},S.lists,{suppliers:[...new Set([...S.lists.suppliers,...(d.lists.suppliers||[])])],expenses:[...new Set([...S.lists.expenses,...(d.lists.expenses||[])])],services:[...new Set([...S.lists.services,...(d.lists.services||[])])]})});
+  const r=await call({action:'import',entries:d.entries.map(toSheet)});
+  if(r.ok){ls('blissUploaded',API);setRemote(r);render();toast(`Uploaded ${r.added} entr${r.added==1?'y':'ies'}`)}else{toast(errText(r));signedOut(r);drawUpload()}}}
 
 // ---------- filtering ----------
 function shown(){const f=$('fFrom').value,t=$('fTo').value,sv=$('fSvc').value,q=$('fQ').value.trim().toLowerCase();
@@ -273,7 +334,10 @@ function balances(rows){const sb=supBal(rows);
  $('waitT').innerHTML=w.length?`<thead><tr><th>Date</th><th>Pax name</th><th>PNR</th><th class="r">Amount</th><th></th></tr></thead><tbody>`+w.map(e=>`<tr><td>${dmy(e.date)}</td><td>${esc(e.pax)}</td><td>${esc(e.pnr)}</td><td class="r">${money(e.netFromCustomer)}</td><td><button type="button" data-edit="${esc(e.id)}">Record</button></td></tr>`).join('')+`</tbody>`:`<tbody><tr><td class="empty">Nothing outstanding.</td></tr></tbody>`}
 function fillSvcFilter(){const v=$('fSvc').value,svcs=new Set([...S.lists.services,...S.entries.map(svcOf).filter(Boolean)]);
  $('fSvc').innerHTML=`<option value="">All entries</option>`+[...svcs].map(s=>`<option>${esc(s)}</option>`).join('')+`<option value="__pay">Only with a payment</option>`;$('fSvc').value=v;if($('fSvc').value!==v)$('fSvc').value=''}
-function render(){fillSvcFilter();const rows=shown();kpis(rows);table(rows);balances(rows);$('sampleBar').hidden=!S.sample}
+function render(){const need=online()&&!PIN,onSet=!$('v-settings').hidden;
+ $('signin').hidden=!need||onSet;$('data').hidden=need;$('newBtn').hidden=need;
+ $('storeNote').innerHTML=online()?'Entries are saved in the shared Google Sheet. <b>Backup</b> downloads a copy; <b>Restore</b> adds the entries of a backup file to the sheet.':'Entries are saved in this browser on this device. Use <b>Backup</b> regularly and <b>Restore</b> to move them to another device.';
+ drawSync();drawUpload();fillSvcFilter();const rows=shown();kpis(rows);table(rows);balances(rows);$('sampleBar').hidden=!S.sample}
 
 // ---------- form ----------
 const opts=(arr,lab)=>`<option value="">Select…</option>`+arr.map(x=>`<option value="${esc(x)}">${esc(lab?lab(x):x)}</option>`).join('');
@@ -288,7 +352,7 @@ function toggles(){[['service','serviceOtherL'],['supplier','supplierOtherL'],['
  const m=margin({netToPay:$('netToPay').value,netFromCustomer:$('netFromCustomer').value});$('margin').value=m==null?'':money(m);$('margin').className=m<0?'neg':''}
 function openForm(id){fillSelects();editing=id?S.entries.find(e=>e.id===id):null;delArm=false;
  const e=editing||{date:today()};FIELDS.forEach(f=>{const el=$(f);if(el.tagName==='SELECT')setSel(f,e[f]);else el.value=e[f]??''});
- $('dlgT').textContent=editing?'Edit entry':'New entry';$('delBtn').hidden=!editing;$('delBtn').textContent='Delete entry';$('ferr').hidden=true;toggles();
+ $('dlgT').textContent=editing?'Edit entry'+(editing.by?' · last saved by '+editing.by:''):'New entry';$('delBtn').hidden=!editing;$('delBtn').textContent='Delete entry';$('ferr').hidden=true;toggles();
  $('dlg').showModal();$('date').focus()}
 function readForm(){const e={};FIELDS.forEach(f=>e[f]=$(f).value.trim());
  if(e.service!=='Others')e.serviceOther='';if(e.supplier!=='Others')e.supplierOther='';if(e.payTo!=='Others')e.payToOther='';return e}
@@ -302,10 +366,21 @@ function check(e){if(!e.date)return 'Enter the date.';
  if(e.receiptDate&&!e.receiptMode)return 'Choose the mode of receipt.';
  for(const [s,o,l] of [['service','serviceOther','service'],['supplier','supplierOther','supplier'],['payTo','payToOther','payee']])if(e[s]==='Others'&&!e[o])return `Type the name of the other ${l}.`;
  return ''}
-function submit(ev){ev.preventDefault();const e=readForm(),err=check(e);if(err){$('ferr').textContent=err;$('ferr').hidden=false;return}
+function formErr(t){$('ferr').textContent=t;$('ferr').hidden=false}
+async function submit(ev){ev.preventDefault();const e=readForm(),err=check(e);if(err){formErr(err);return}
+ if(online()){const btn=$('saveBtn');if(btn.disabled)return;btn.disabled=true;btn.textContent='Saving…';
+  const r=await call({action:'save',entry:toSheet(Object.assign({id:editing?editing.id:uid()},e)),base:editing?editing.updated||'':''});
+  btn.disabled=false;btn.textContent='Save entry';
+  if(!r.ok){formErr(errText(r));if(signedOut(r))$('dlg').close();return}
+  setRemote(r);$('dlg').close();render();toast(editing?'Entry updated':'Entry saved');return}
  if(editing)Object.assign(editing,e);else S.entries.push(Object.assign({id:uid()},e));
  save();$('dlg').close();render();toast(editing?'Entry updated':'Entry saved')}
-function del(){if(!editing)return;if(!delArm){delArm=true;$('delBtn').textContent='Tap again to delete';return}
+async function del(){if(!editing)return;if(!delArm){delArm=true;$('delBtn').textContent='Tap again to delete';return}
+ if(online()){const gone=editing,b=$('delBtn');if(b.disabled)return;b.disabled=true;b.textContent='Deleting…';
+  const r=await call({action:'delete',id:gone.id,base:gone.updated||''});b.disabled=false;
+  if(!r.ok){b.textContent='Delete entry';delArm=false;formErr(errText(r));return}
+  setRemote(r);$('dlg').close();render();
+  toast('Entry deleted',async()=>{const u=await call({action:'save',entry:toSheet(gone)});if(u.ok){setRemote(u);render();toast('Entry restored')}else toast(errText(u))});return}
  const i=S.entries.indexOf(editing),gone=editing;S.entries.splice(i,1);save();$('dlg').close();render();
  toast('Entry deleted',()=>{S.entries.splice(i,0,gone);save();render()})}
 
@@ -315,7 +390,9 @@ function csv(rows,sep=','){const q=v=>{v=String(v??'');if(sep!==',')return v.rep
  return [COLS.map(c=>q(c[1])).join(sep),...rows.map(e=>COLS.map(([k])=>q(val(e,k))).join(sep))].join('\r\n')}
 function download(name,text,type){try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),4000);return true}catch(e){toast('This viewer blocks downloads. Use Copy CSV.');return false}}
 async function copy(text){try{await navigator.clipboard.writeText(text);toast('Copied. Paste into Excel or Google Sheets.')}catch(e){toast('Copy was blocked by this browser.')}}
-function restore(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{const d=JSON.parse(r.result);if(!d||!Array.isArray(d.entries))throw 0;
+function restore(f){if(!f)return;const r=new FileReader();r.onload=async()=>{try{const d=JSON.parse(r.result);if(!d||!Array.isArray(d.entries))throw 0;
+  if(online()){if(!PIN){toast('Sign in first.');return}const x=await call({action:'import',entries:d.entries.map(toSheet)});
+   if(x.ok){setRemote(x);render();toast(`Added ${x.added} entr${x.added==1?'y':'ies'} to the sheet`)}else toast(errText(x));$('restore').value='';return}
   const prev=S;S={entries:d.entries.map(e=>Object.assign({id:uid()},e)),lists:Object.assign(JSON.parse(JSON.stringify(DEF)),d.lists||{}),sample:false};save();render();toast(`Restored ${S.entries.length} entries`,()=>{S=prev;save();render()})}
  catch(e){toast('That file is not a daybook backup.')}$('restore').value=''};r.readAsText(f)}
 
@@ -323,8 +400,8 @@ function restore(f){if(!f)return;const r=new FileReader();r.onload=()=>{try{cons
 let tt;function toast(t,undo){const el=$('toast');el.innerHTML=`<span>${esc(t)}</span>`+(undo?'<button type="button">Undo</button>':'');el.hidden=false;
  if(undo)el.querySelector('button').onclick=()=>{undo();el.hidden=true};clearTimeout(tt);tt=setTimeout(()=>el.hidden=true,undo?7000:2600)}
 function view(v){document.querySelectorAll('[role=tab]').forEach(b=>b.setAttribute('aria-selected',b.dataset.v===v));['entries','balances','settings'].forEach(x=>$('v-'+x).hidden=x!==v);
- if(v==='settings'){$('sSup').value=S.lists.suppliers.join('\n');$('sExp').value=S.lists.expenses.join('\n');$('sSvc').value=S.lists.services.join('\n')}
- if(location.hash.slice(1)!==v)history.replaceState(null,'','#'+v)}
+ if(v==='settings'){$('sUrl').value=API;$('sUrl').readOnly=!!SHEET_URL;$('sDisconnect').hidden=!API||!!SHEET_URL;$('sConnect').hidden=!!SHEET_URL;$('urlErr').hidden=true;$('sSup').value=S.lists.suppliers.join('\n');$('sExp').value=S.lists.expenses.join('\n');$('sSvc').value=S.lists.services.join('\n')}
+ if(location.hash.slice(1)!==v)history.replaceState(null,'','#'+v);render()}
 
 load();
 document.querySelectorAll('[role=tab]').forEach(b=>b.onclick=()=>view(b.dataset.v));
@@ -341,10 +418,22 @@ $('copyBtn').onclick=()=>copy(csv(shown(),'\t'));
 $('bakBtn').onclick=()=>download(`bliss-daybook-backup-${today()}.json`,JSON.stringify({app:'bliss-daybook',saved:new Date().toISOString(),entries:S.entries,lists:S.lists},null,1),'application/json');
 $('restore').onchange=e=>restore(e.target.files[0]);
 $('clearSample').onclick=()=>{const prev=S.entries;S.entries=[];S.sample=false;save();render();toast('Sample entries cleared',()=>{S.entries=prev;S.sample=true;save();render()})};
-$('saveLists').onclick=()=>{const L=id=>[...new Set($(id).value.split('\n').map(s=>s.trim()).filter(s=>s&&s!=='Others'))];
- S.lists={suppliers:L('sSup'),expenses:L('sExp'),services:L('sSvc')};save();render();toast('Lists saved')};
+$('saveLists').onclick=async()=>{const L=id=>[...new Set($(id).value.split('\n').map(s=>s.trim()).filter(s=>s&&s!=='Others'))];
+ const lists={suppliers:L('sSup'),expenses:L('sExp'),services:L('sSvc')};
+ if(online()){if(!PIN){toast('Sign in first.');return}const r=await call({action:'lists',lists});if(!r.ok){toast(errText(r));signedOut(r);return}setRemote(r);render();toast('Lists saved to the sheet');return}
+ S.lists=lists;save();render();toast('Lists saved')};
+$('signin').addEventListener('submit',async ev=>{ev.preventDefault();const v=$('pin').value.trim(),er=$('pinErr');if(!v){er.textContent='Enter your PIN.';er.hidden=false;return}
+ $('pinBtn').disabled=true;$('pinBtn').textContent='Signing in…';PIN=v;const r=await call({action:'list'});$('pinBtn').disabled=false;$('pinBtn').textContent='Sign in';
+ if(!r.ok){PIN='';er.textContent=errText(r);er.hidden=false;return}
+ ls('blissPin',v);$('pin').value='';er.hidden=true;setRemote(r);render()});
+$('sConnect').onclick=async()=>{const u=$('sUrl').value.trim(),er=$('urlErr');
+ if(!/^https:\/\/script\.google(usercontent)?\.com\/.+\/exec$/.test(u)){er.textContent='Paste the web app link from Apps Script → Deploy. It starts with https://script.google.com/ and ends in /exec.';er.hidden=false;return}
+ er.hidden=true;if(u!==API){API=u;ls('blissSheetUrl',u);ls(CACHE,null);load()}toast('Connected. Sign in with your PIN.');view('entries');if(PIN)sync()};
+$('sDisconnect').onclick=()=>{API=SHEET_URL;ls('blissSheetUrl',null);ls(CACHE,null);load();view('settings');toast('Disconnected. Entries now save on this device only.')};
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&!$('dlg').open)sync()});
+setInterval(()=>{if(document.visibilityState==='visible'&&!$('dlg').open)sync();else drawSync()},60000);
 window.addEventListener('storage',e=>{if(e.key===KEY){load();render()}});
-render();view(['balances','settings'].includes(location.hash.slice(1))?location.hash.slice(1):'entries');
+sync();view(['balances','settings'].includes(location.hash.slice(1))?location.hash.slice(1):'entries');
 }
 </script>
 </body>
