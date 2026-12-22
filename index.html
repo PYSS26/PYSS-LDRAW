@@ -467,6 +467,9 @@ const DEF_MSG="നമസ്കാരം {name} 🙏\n\nPYSS പുതുവത�
 let REM=null;   // {contacts:{sn:{phone,reminded}}, all:false, err:'', busy:false}
 const DUES_URL='https://pyss26.github.io/Pyss-Fund/';   // {duelink} opens this member's card in the Dues app
 const SOFT_LINE='🔔 *സോഫ്റ്റ് റിമൈൻഡർ* – ഒരിക്കൽ കൂടി ഓർമ്മിപ്പിക്കുന്നു 🙏\n\n';   // added at the top when a member was already reminded
+// Dues link: balance only (pending years) by default, or the full payment history
+const duesFull=()=>ls('pyssDuesFull')==='1';
+const dueLink=sn=>DUES_URL+'#m='+sn+(duesFull()?'':'&b=1');
 const remMsg=()=>DEF_MSG;   // fixed: admins can't edit the reminder message
 // Members who get the reminder in English (S/N): 40 Anand Coonoor, 93 Ramakrishnan
 const EN_SN=new Set([40,93]);
@@ -481,7 +484,7 @@ async function loadContacts(pin){REM.busy=true;REM.err='';drawRem();
   if(pin){PIN=pin;ls('pyssDrawPin',pin);if(!WHO)checkWho(pin);else drawWho()}ADMIN=REM.contacts=res.contacts||{};CATS={};Object.entries(ADMIN).forEach(([sn,c])=>{if(c.cats&&c.cats.length)CATS[sn]=c.cats});render();drawRem()}
  catch(e){REM.busy=false;REM.err="Couldn't reach the sheet script. Check your connection and try again.";drawRem()}}
 function waLink(sn,c){const left=TOTAL-Object.keys(T).length;
- const en=EN_SN.has(+sn),txt=(en?EN_MSG:remMsg()).replace(/\{name\}/g,titleName(MEM[sn][0])).replace(/\{left\}/g,left).replace(/\{link\}/g,location.origin+location.pathname).replace(/\{duelink\}/g,DUES_URL+'#m='+sn);
+ const en=EN_SN.has(+sn),txt=(en?EN_MSG:remMsg()).replace(/\{name\}/g,titleName(MEM[sn][0])).replace(/\{left\}/g,left).replace(/\{link\}/g,location.origin+location.pathname).replace(/\{duelink\}/g,dueLink(sn));
  const msg=(c.reminded?(en?EN_SOFT:SOFT_LINE):'')+txt;
  return 'https://wa.me/'+c.phone+'?text='+encodeURIComponent(msg)}
 function remRows(){const C=REM.contacts,has=new Set(Object.values(T).filter(t=>t.sn).map(t=>+t.sn));
@@ -510,7 +513,8 @@ function drawRem(){if(!REM){remSec.hidden=true;remSec.innerHTML='';return}
  const {list,todo,sns,nos,nn,missing,sent,has,cats,countries,blocks,inC,all}=remRows(),f=REM.filter||'todo';
  const cnt=(a,k)=>a.filter(k).length;
  const sel=(key,label,opts,from,get)=>`<select class="rsel ${REM[key]?'on':''}" data-rsel="${key}" aria-label="${label}"><option value="">All ${label.toLowerCase()} (${from.length})</option>${opts.map(o=>`<option value="${esc(o)}" ${REM[key]===o?'selected':''}>${esc(o)} (${cnt(from,sn=>get(sn)===o)})</option>`).join('')}</select>`;
- h+=`<details class="msg"><summary>See the message</summary><div class="msgtxt">${esc(remMsg().replace(/\{name\}/g,'(member name)').replace(/\{left\}/g,'(tickets left)').replace(/\{link\}/g,location.origin+location.pathname).replace(/\{duelink\}/g,DUES_URL+'#m=(S/N)'))}</div><div class="hint">The same message goes to everyone. A repeat reminder starts with "സോഫ്റ്റ് റിമൈൻഡർ".</div></details>
+ h+=`<div class="hint" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">Dues link shows <span class="seg2" role="group" aria-label="Dues link shows"><button type="button" data-rdl="0" class="${duesFull()?'':'on'}">Balance only</button><button type="button" data-rdl="1" class="${duesFull()?'on':''}">Full history</button></span></div>
+  <details class="msg"><summary>See the message</summary><div class="msgtxt">${esc(remMsg().replace(/\{name\}/g,'(member name)').replace(/\{left\}/g,'(tickets left)').replace(/\{link\}/g,location.origin+location.pathname).replace(/\{duelink\}/g,DUES_URL+'#m=(S/N)'))}</div><div class="hint">The same message goes to everyone. A repeat reminder starts with "സോഫ്റ്റ് റിമൈൻഡർ".</div></details>
   <details class="msg"><summary>English message (${[...EN_SN].filter(sn=>MEM[sn]).map(sn=>esc(MEM[sn][0])).join(', ')})</summary><div class="msgtxt">${esc(EN_MSG.replace(/\{name\}/g,'(member name)').replace(/\{left\}/g,'(tickets left)').replace(/\{link\}/g,location.origin+location.pathname).replace(/\{duelink\}/g,DUES_URL+'#m=(S/N)'))}</div></details>
   <div class="filters">${sel('country','Countries',countries,all,sn=>MEM[sn][2])}${sel('block','Blocks',blocks,inC,memberBlock)}</div>
   <div class="filters"><button class="chip ${f==='todo'?'on':''}" data-rf="todo">Not bought yet (${todo.length})</button><button class="chip ${f==='all'?'on':''}" data-rf="all">Everyone (${sns.length})</button><button class="chip ${nn?'on':''}" data-rf="nonum">No WhatsApp (${nos.length})</button>${cats.map(c=>`<button class="chip ${f==='cat:'+c?'on':''}" data-rf="cat:${esc(c)}">${esc(c)} (${sns.filter(sn=>(CATS[sn]||[]).includes(c)).length})</button>`).join('')}</div>
@@ -520,7 +524,8 @@ function drawRem(){if(!REM){remSec.hidden=true;remSec.innerHTML='';return}
  remSec.innerHTML=h+'</div></div>'}
 remSec.addEventListener('submit',e=>{e.preventDefault();const p=document.getElementById('remPin').value.trim();if(p)loadContacts(p)});
 remSec.addEventListener('change',e=>{const k=e.target.dataset.rsel;if(!k||!REM)return;REM[k]=e.target.value;if(k==='country')REM.block='';drawRem()});
-remSec.addEventListener('click',e=>{const b=e.target.closest('[data-rclose],[data-rload],[data-rf],[data-rsn],[data-rcopy]');if(!b)return;
+remSec.addEventListener('click',e=>{const b=e.target.closest('[data-rclose],[data-rload],[data-rf],[data-rsn],[data-rcopy],[data-rdl]');if(!b)return;
+ if(b.dataset.rdl){ls('pyssDuesFull',b.dataset.rdl);drawRem();return}
  if('rcopy' in b.dataset){const {list}=remRows(),w=[REM.country,REM.block].filter(Boolean).join(' · ');
   const txt=`PYSS – members without a WhatsApp number${w?' ('+w+')':''}\n`+list.map((sn,i)=>`${i+1}. ${MEM[sn][0]} – S/N ${sn}, ${memberBlock(sn)}, ${MEM[sn][2]}`).join('\n')+'\n\nPlease send their WhatsApp numbers (with country code).';
   (navigator.clipboard?navigator.clipboard.writeText(txt):Promise.reject()).then(()=>toast('Copied – paste into WhatsApp')).catch(()=>toast('Copy not allowed here'));return}
