@@ -469,7 +469,7 @@ const DUES_URL='https://pyss26.github.io/Pyss-Fund/';   // {duelink} opens this 
 const SOFT_LINE='🔔 *സോഫ്റ്റ് റിമൈൻഡർ* – ഒരിക്കൽ കൂടി ഓർമ്മിപ്പിക്കുന്നു 🙏\n\n';   // added at the top when a member was already reminded
 // Dues link: balance only (pending years) by default, or the full payment history
 const duesFull=()=>ls('pyssDuesFull')==='1';
-const dueLink=sn=>DUES_URL+'#m='+sn+(duesFull()?'':'&b=1');
+const dueLink=sn=>DUES_URL+'#m='+sn+(duesFull()?'&full=1':'');
 const remMsg=()=>DEF_MSG;   // fixed: admins can't edit the reminder message
 // Members who get the reminder in English (S/N): 40 Anand Coonoor, 93 Ramakrishnan
 const EN_SN=new Set([40,93]);
