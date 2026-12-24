@@ -522,7 +522,7 @@ function cardCanvas(sn){const m=MEM[sn],due=DUES[sn],n=v=>v.toLocaleString('en-U
  const NAVY='#1b2a5e',GOLD='#a8842c',GREY='#6b7280',LINE='#e7ddc4';
  const last=pend.length?pend[0][0]-1:YEARS[YEARS.length-1],boxes=(last>=START[sn]?[[last,0]]:[]).concat(pend);
  const W=720,yrRows=Math.ceil(boxes.length/3),countH=days>=0?330:0,duesH=218+(boxes.length?48+yrRows*122:0);
- const H=countH+160+duesH+24,c=document.createElement('canvas');c.width=W*1.5;c.height=H*1.5;
+ const H=countH+160+duesH+112,c=document.createElement('canvas');c.width=W*1.5;c.height=H*1.5;
  const x=c.getContext('2d');x.scale(1.5,1.5);
  const fill=(l,t,w,h,col)=>{x.fillStyle=col;x.fillRect(l,t,w,h)};
  const tx=(str,l,t,size,color,weight,max,align)=>{x.fillStyle=color;x.textAlign=align||'left';let z=size;do{x.font=`${weight||400} ${z}px system-ui,sans-serif`}while(max&&x.measureText(str).width>max&&--z>12);x.fillText(str,l,t)};
@@ -549,6 +549,7 @@ function cardCanvas(sn){const m=MEM[sn],due=DUES[sn],n=v=>v.toLocaleString('en-U
    tx(String(yr),l+100,t+36,23,paid?'#14532d':'#7f1d1d',400,0,'center');
    tx(paid?'✓ Paid':n(v),l+100,t+(part?70:80),paid?32:28,paid?'#14532d':'#7f1d1d',800,180,'center');
    if(part)tx('of '+n(fee),l+100,t+96,17,'#7f1d1d',600,0,'center')})}
+ y+=duesH;rule(y);tx('Thank you',360,y+48,30,NAVY,800,624,'center');tx('– PYSS',360,y+82,22,GOLD,700,624,'center');
  fill(0,H-6,W,6,NAVY);
  return c}
 async function cardImage(sn){const say=t=>{const e=remSec.querySelector('.cardmsg');if(e)e.textContent=t};
