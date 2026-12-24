@@ -519,30 +519,34 @@ const isOwner=()=>!!WHO&&WHO.role==='owner';
 function cardCanvas(sn){const m=MEM[sn],due=DUES[sn],n=v=>v.toLocaleString('en-US'),days=daysLeft();
  const pend=[];let left=due;[...YEARS].reverse().forEach(y=>{if(y<START[sn]||left<=0)return;const v=Math.min(y-START[sn]<2?2400:2000,left);left-=v;pend.unshift([y,v])});
  const mine=Object.values(T).filter(t=>+t.sn===sn).map(t=>t.no),unsold=TOTAL-Object.keys(T).length;
- const W=720,yrRows=Math.ceil(pend.length/3),duesH=190+(pend.length?48+yrRows*112:0),countH=days>=0?150:0;
- const H=190+duesH+180+countH+350,c=document.createElement('canvas');c.width=W*1.5;c.height=H*1.5;
+ // Two colours only, navy and gold, on white
+ const NAVY='#1b2a5e',GOLD='#a8842c',GREY='#6b7280',LINE='#e7ddc4';
+ const W=720,yrRows=Math.ceil(pend.length/3),countH=days>=0?172:0,duesH=170+(pend.length?44+yrRows*104:0);
+ const H=countH+160+duesH+160+340,c=document.createElement('canvas');c.width=W*1.5;c.height=H*1.5;
  const x=c.getContext('2d');x.scale(1.5,1.5);
- const box=(l,t,w,h,r,fill,line)=>{x.beginPath();x.moveTo(l+r,t);x.arcTo(l+w,t,l+w,t+h,r);x.arcTo(l+w,t+h,l,t+h,r);x.arcTo(l,t+h,l,t,r);x.arcTo(l,t,l+w,t,r);x.closePath();x.fillStyle=fill;x.fill();if(line){x.strokeStyle=line;x.lineWidth=2;x.stroke()}};
+ const fill=(l,t,w,h,col)=>{x.fillStyle=col;x.fillRect(l,t,w,h)};
  const tx=(str,l,t,size,color,weight,max,align)=>{x.fillStyle=color;x.textAlign=align||'left';let z=size;do{x.font=`${weight||400} ${z}px system-ui,sans-serif`}while(max&&x.measureText(str).width>max&&--z>12);x.fillText(str,l,t)};
- box(0,0,W,H,0,'#fbf6ea');box(0,0,W,160,0,'#1b2a5e');
- tx('PYSS Bumper Draw – Reminder',36,56,30,'#e2bf5c',800,650);
- tx(titleName(m[0]),36,108,40,'#fff',800,650);tx(memberBlock(sn)+' · '+m[2],36,142,22,'#cbd5e1',400,650);
- let y=184;
- box(32,y,656,duesH-24,22,due>0?'#fff7ed':'#f0fdf4',due>0?'#f97316':'#22c55e');
- const dc=due>0?'#c2410c':'#15803d';tx(due>0?'MEMBERSHIP BALANCE DUE':'MEMBERSHIP DUES',60,y+46,23,dc,800);
- tx(due>0?n(due):'✓ All cleared',60,y+132,due>0?80:54,dc,800,600);
- if(pend.length){tx('Pending from '+pend[0][0],60,y+182,24,'#334155',800);
-  pend.forEach(([yr,v],i)=>{const l=56+(i%3)*206,t=y+200+Math.floor(i/3)*112;box(l,t,192,98,16,'#fee2e2','#fecaca');tx(String(yr),l+96,t+38,24,'#7f1d1d',400,0,'center');tx(n(v),l+96,t+76,30,'#7f1d1d',800,170,'center')})}
- y+=duesH;
- box(32,y,656,156,22,'#fff','#e7ddc4');
- if(mine.length){tx('🎟️ YOUR TICKET'+(mine.length>1?'S':''),60,y+46,23,'#1b2a5e',800);tx(mine.map(no=>'No. '+no).join(', '),60,y+116,52,'#2f8a52',800,600)}
- else{tx('🎟️ TICKETS – ₹500 each · prizes ₹45,000',60,y+46,23,'#1b2a5e',800,600);tx(unsold+' of '+TOTAL+' left',60,y+116,52,'#8a6a14',800,600)}
- y+=180;
- if(days>=0){box(32,y,656,126,22,'#c9a13b');
-  tx(days===0?'⏳ Today is the last day!':'⏳ Only '+days+' day'+(days>1?'s':'')+' to go!',360,y+58,44,'#1b2a5e',800,620,'center');
-  tx('Pay 2 years’ membership by 31 December – get 1 ticket FREE',360,y+102,22,'#1b2a5e',600,620,'center');y+=150}
- box(32,y,656,318,22,'#1b2a5e');tx('🏦 BANK DETAILS',60,y+50,25,'#e2bf5c',800);
- [['Name','Pravasi Yadhava Seva Samithi'],['Bank','Canara Bank'],['Branch','Camp Bazar Main, Kannur'],['A/c No','0704101121750'],['IFSC','CNRB0000704']].forEach(([k,v],i)=>{const t=y+104+i*46,big=i>2;tx(k,60,t,22,'#cbd5e1',400);tx(v,200,t,big?32:25,'#fff',big?800:600,465)});
+ const rule=t=>fill(48,t,624,1.5,LINE),label=(str,t)=>tx(str,48,t,19,GOLD,700,624);
+ fill(0,0,W,H,'#fff');
+ let y=0;
+ if(days>=0){fill(0,0,W,countH,NAVY);
+  tx(days===0?'Today is the last day':'Only '+days+' day'+(days>1?'s':'')+' to go',360,82,50,'#e2bf5c',800,640,'center');
+  tx('Pay 2 years’ membership by 31 December and get one ticket free',360,132,22,'#fff',400,640,'center');y=countH}
+ else{fill(0,0,W,6,NAVY)}
+ label('PYSS BUMPER DRAW · REMINDER',y+52);
+ tx(titleName(m[0]),48,y+100,38,NAVY,800,624);tx(memberBlock(sn)+' · '+m[2],48,y+132,21,GREY,400,624);
+ rule(y+156);y+=160;
+ label(due>0?'MEMBERSHIP BALANCE DUE':'MEMBERSHIP DUES',y+40);
+ tx(due>0?n(due):'All cleared',48,y+122,due>0?76:48,NAVY,800,624);
+ if(pend.length){tx('Pending from '+pend[0][0],48,y+164,22,GREY,400);
+  pend.forEach(([yr,v],i)=>{const l=48+(i%3)*212,t=y+182+Math.floor(i/3)*104;x.strokeStyle=LINE;x.lineWidth=1.5;x.strokeRect(l,t,200,90);tx(String(yr),l+100,t+34,20,GREY,400,0,'center');tx(n(v),l+100,t+70,28,NAVY,800,180,'center')})}
+ y+=duesH;rule(y-4);
+ if(mine.length){label('YOUR TICKET'+(mine.length>1?'S':''),y+40);tx(mine.map(no=>'No. '+no).join(', '),48,y+100,44,NAVY,800,624)}
+ else{label('TICKETS · ₹500 EACH · PRIZES ₹45,000',y+40);tx(unsold+' of '+TOTAL+' left',48,y+100,44,NAVY,800,624)}
+ rule(y+132);y+=160;
+ label('BANK DETAILS',y+40);
+ [['Name','Pravasi Yadhava Seva Samithi'],['Bank','Canara Bank'],['Branch','Camp Bazar Main, Kannur'],['A/c No','0704101121750'],['IFSC','CNRB0000704']].forEach(([k,v],i)=>{const t=y+92+i*48,big=i>2;tx(k,48,t,21,GREY,400);tx(v,190,t,big?31:23,NAVY,big?800:600,482)});
+ fill(0,H-6,W,6,NAVY);
  return c}
 async function cardImage(sn,kind){const say=t=>{const e=remSec.querySelector('.cardmsg');if(e)e.textContent=t};
  const blob=new Promise((ok,no)=>cardCanvas(sn).toBlob(b=>b?ok(b):no(new Error('image')),'image/png')),name=`PYSS-reminder-${sn}.png`;
