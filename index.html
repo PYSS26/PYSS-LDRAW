@@ -560,14 +560,11 @@ function cardCanvas(sn){const m=MEM[sn],due=DUES[sn],n=v=>v.toLocaleString('en-U
  [['A/c No','0704101121750'],['IFSC','CNRB0000704']].forEach(([k,v],i)=>{const t=y+160+i*52;tx(k,48,t,21,GREY,400);x.letterSpacing='3px';tx(v,160,t,38,NAVY,800,510);x.letterSpacing='0px'});
  fill(0,H-6,W,6,NAVY);
  return c}
-async function cardImage(sn,kind){const say=t=>{const e=remSec.querySelector('.cardmsg');if(e)e.textContent=t};
- const blob=new Promise((ok,no)=>cardCanvas(sn).toBlob(b=>b?ok(b):no(new Error('image')),'image/png')),name=`PYSS-reminder-${sn}.png`;
- const save=async()=>{const a=document.createElement('a');a.href=URL.createObjectURL(await blob);a.download=name;document.body.appendChild(a);a.click();a.remove();say('Image saved. Attach it from your gallery or Downloads.')};
- if(kind==='copy'){try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);say('Copied ✓ Paste it in the WhatsApp chat.')}catch(e){say("This phone can't copy images here. Use Share image.")}return}
- try{const file=new File([await blob],name,{type:'image/png'});
-  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}await save()}
- catch(e){if(e.name!=='AbortError')await save()}}
-const cardPanel=sn=>REM.card===sn&&isOwner()&&DUES&&sn in DUES?`<div class="rcard"><img alt="Reminder card for ${esc(MEM[sn][0])}" src="${cardCanvas(sn).toDataURL()}"><div class="acts"><button type="button" class="ibtn solid" data-rimg="copy">Copy image</button><button type="button" class="wa" data-rimg="share">Share image</button></div><div class="hint cardmsg" role="status"></div></div>`:'';
+async function cardImage(sn){const say=t=>{const e=remSec.querySelector('.cardmsg');if(e)e.textContent=t};
+ const blob=new Promise((ok,no)=>cardCanvas(sn).toBlob(b=>b?ok(b):no(new Error('image')),'image/png'));
+ try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);say('Copied ✓ Paste it in the WhatsApp chat.')}
+ catch(e){say("Couldn't copy here. Open this app in Chrome and try again.")}}
+const cardPanel=sn=>REM.card===sn&&isOwner()&&DUES&&sn in DUES?`<div class="rcard"><img alt="Reminder card for ${esc(MEM[sn][0])}" src="${cardCanvas(sn).toDataURL()}"><div class="acts"><button type="button" class="ibtn solid" data-rimg="copy">Copy image</button></div><div class="hint cardmsg" role="status"></div></div>`:'';
 function remRows(){const C=REM.contacts,has=new Set(Object.values(T).filter(t=>t.sn).map(t=>+t.sn));
  const all=Object.keys(C).map(Number).filter(sn=>MEM[sn]&&C[sn].phone).sort((a,b)=>MEM[a][0].localeCompare(MEM[b][0]));
  const uniq=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>x.localeCompare(y));
@@ -609,7 +606,7 @@ remSec.addEventListener('submit',e=>{e.preventDefault();const p=document.getElem
 remSec.addEventListener('change',e=>{const k=e.target.dataset.rsel;if(!k||!REM)return;REM[k]=e.target.value;if(k==='country')REM.block='';drawRem()});
 remSec.addEventListener('click',e=>{const b=e.target.closest('[data-rclose],[data-rload],[data-rf],[data-rsn],[data-rcopy],[data-rdl],[data-rdues],[data-rcard],[data-rimg]');if(!b)return;
  if(b.dataset.rcard){const n=+b.dataset.rcard;REM.card=REM.card===n?null:n;drawRem();return}
- if(b.dataset.rimg){cardImage(REM.card,b.dataset.rimg);return}
+ if(b.dataset.rimg){cardImage(REM.card);return}
  if(b.hasAttribute('data-rdues')){duesState='';drawRem();return}
  if(b.dataset.rdl){ls('pyssDuesFull',b.dataset.rdl);drawRem();return}
  if('rcopy' in b.dataset){const {list}=remRows(),w=[REM.country,REM.block].filter(Boolean).join(' · ');
