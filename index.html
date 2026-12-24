@@ -530,11 +530,11 @@ function cardCanvas(sn){const m=MEM[sn],due=DUES[sn],n=v=>v.toLocaleString('en-U
  const rule=t=>fill(48,t,624,1.5,LINE),label=(str,t)=>tx(str,48,t,19,GOLD,700,624);
  fill(0,0,W,H,'#fff');
  let y=0;
- if(days>=0){fill(0,0,W,countH,NAVY);
-  const cx=360,cy=132,R=92;x.beginPath();x.arc(cx,cy,R,0,Math.PI*2);x.lineWidth=12;x.strokeStyle='#e2bf5c';x.stroke();   // full gold circle
+ if(days>=0){fill(0,0,W,6,NAVY);
+  const cx=360,cy=132,R=92;x.beginPath();x.arc(cx,cy,R,0,Math.PI*2);x.fillStyle=NAVY;x.fill();x.lineWidth=12;x.strokeStyle='#e2bf5c';x.stroke();   // full gold circle
   x.textBaseline='middle';tx(days===0?'Today':String(days),cx,cy+4,days===0?44:96,'#e2bf5c',800,150,'center');x.textBaseline='alphabetic';
-  tx(days===0?'Last day of the offer':'day'+(days>1?'s':'')+' to go',360,272,32,'#e2bf5c',800,640,'center');
-  tx('Pay 2 years’ membership by 31 December and get one ticket free',360,308,20,'#fff',400,640,'center');y=countH}
+  tx(days===0?'Last day of the offer':'day'+(days>1?'s':'')+' to go',360,272,32,NAVY,800,640,'center');
+  tx('Pay 2 years’ membership by 31 December and get one ticket free',360,308,20,NAVY,400,640,'center');rule(countH-4);y=countH}
  else{fill(0,0,W,6,NAVY)}
  label('PYSS BUMPER DRAW · REMINDER',y+52);
  tx(titleName(m[0]),48,y+100,38,NAVY,800,624);tx(memberBlock(sn)+' · '+m[2],48,y+132,21,GREY,400,624);
