@@ -136,6 +136,8 @@ input[type=search]{width:100%;padding:10px 12px;border-radius:10px;border:1px so
 .rrow.done b{color:var(--mut)}
 .rrow .ok{color:var(--free);font-weight:700}
 .wa{display:inline-flex;align-items:center;gap:6px;background:#25d366;color:#fff;text-decoration:none;font:800 13px var(--sans);border-radius:999px;padding:8px 14px;white-space:nowrap}
+.rrow .racts{display:flex;gap:6px;align-items:center}.rrow .racts .ibtn{font-size:13px}
+.rcard{padding:6px 0 12px}.rcard img{width:100%;border-radius:12px;border:1px solid var(--line);display:block}.rcard .acts{display:flex;gap:8px;margin-top:8px}.rcard .acts>*{flex:1;justify-content:center;border:0;cursor:pointer}
 .rrow.done .wa{background:#e7f4ea;color:var(--free)}
 #remBtn{background:#25d366;border-color:#25d366;color:#fff}
 #remBtn:hover{background:#1ebe5d;border-color:#1ebe5d}
@@ -490,18 +492,18 @@ function waLink(sn,c){const left=TOTAL-Object.keys(T).length;
  return 'https://wa.me/'+c.phone+'?text='+encodeURIComponent(msg)}
 // Pending dues per member, for the reminder filter: the opening figures come from the Fund app
 // (same GitHub account), minus the payments recorded in the Payments tab since.
-let DUES=null,duesState='';   // {sn: amount due}; '' | 'loading' | 'error'
+let DUES=null,START={},YEARS=[],duesState='';   // {sn: amount due}; '' | 'loading' | 'error'
 const DUE_BANDS=[['0','Cleared (0)',d=>d<=0],['2000','Up to 2,000',d=>d>0&&d<=2000],['4000','2,001 – 4,000',d=>d>2000&&d<=4000],['6000','4,001 – 6,000',d=>d>4000&&d<=6000],['more','Above 6,000',d=>d>6000]];
 async function loadDues(){if(duesState==='loading')return;duesState='loading';
  try{const [page,pt,mt]=await Promise.all([fetch(DUES_URL+'index.html?_='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('http');return r.text()}),fetchTab('Payments'),fetchTab('Members').catch(()=>null)]);
   const RAW=JSON.parse(/const RAW=(\[\[[\s\S]*?\]\]);/.exec(page)[1]),YRS=JSON.parse(/const YRS=(\[[^\]]*\]);/.exec(page)[1]),D={};
-  RAW.forEach(r=>D[r[0]]=r[8]-r[7]);
+  YEARS=YRS;RAW.forEach(r=>{D[r[0]]=r[8]-r[7];START[r[0]]=r[10]});
   if(mt){const j=gviz(mt),cs=cols(j),ix=k=>cs.findIndex(c=>c&&k.includes(c)),iS=ix(['sn','sno','serial','serialno']),iN=ix(['name','membername']),
     iJ=ix(['joined','join','joinyear','yearjoined','joiningyear','yearofjoining']),iF=ix(['duesfrom','feefrom','startyear','start','duesstart']),iD=ix(['dueasonoct','dueason','due','dues','openingdue','balance']);
    const yr=c=>{const v=Math.round(cNum(c));return v>=2000&&v<=2100?v:NaN};
    if(iS>=0)j.table.rows.forEach(r=>{const c=r.c||[],sn=Math.round(cNum(c[iS]));if(!(sn>0)||sn in D||iN<0||!cText(c[iN]))return;
     const start=Math.max(yr(c[iF])||yr(c[iJ])||new Date().getFullYear(),YRS[0]),d=iD>=0?Math.round(cNum(c[iD])):NaN;
-    D[sn]=isNaN(d)?YRS.reduce((a,y)=>a+(y<start?0:y-start<2?2400:2000),0):d})}
+    START[sn]=start;D[sn]=isNaN(d)?YRS.reduce((a,y)=>a+(y<start?0:y-start<2?2400:2000),0):d})}
   const j=gviz(pt),cs=cols(j),ix=k=>cs.findIndex(c=>c&&k.includes(c)),iS=ix(['sn','sno','serial','serialno']),iA=ix(['amount','amountpaid','paid']);
   if(iS<0||iA<0)throw new Error('columns');
   j.table.rows.forEach(r=>{const c=r.c||[],sn=Math.round(cNum(c[iS])),a=Math.round(cNum(c[iA]));if(sn in D&&a>0)D[sn]-=a});
@@ -510,6 +512,46 @@ async function loadDues(){if(duesState==='loading')return;duesState='loading';
  drawRem()}
 const dueInfo=sn=>DUES&&sn in DUES?(DUES[sn]>0?' · due '+DUES[sn].toLocaleString('en-US'):' · no dues'):'';
 const inBand=sn=>{const b=DUE_BANDS.find(x=>x[0]===REM.due);return !b||!DUES||(sn in DUES&&b[2](DUES[sn]))};
+// Reminder card (owner only): a picture with the member's dues, ticket, days left and bank details
+const OFFER_END=new Date(2026,11,31);   // last day of the special offer
+const daysLeft=()=>{const t=new Date();t.setHours(0,0,0,0);return Math.round((OFFER_END-t)/864e5)};
+const isOwner=()=>!!WHO&&WHO.role==='owner';
+function cardCanvas(sn){const m=MEM[sn],due=DUES[sn],n=v=>v.toLocaleString('en-US'),days=daysLeft();
+ const pend=[];let left=due;[...YEARS].reverse().forEach(y=>{if(y<START[sn]||left<=0)return;const v=Math.min(y-START[sn]<2?2400:2000,left);left-=v;pend.unshift([y,v])});
+ const mine=Object.values(T).filter(t=>+t.sn===sn).map(t=>t.no),unsold=TOTAL-Object.keys(T).length;
+ const W=720,yrRows=Math.ceil(pend.length/3),duesH=190+(pend.length?48+yrRows*112:0),countH=days>=0?150:0;
+ const H=190+duesH+180+countH+350,c=document.createElement('canvas');c.width=W*1.5;c.height=H*1.5;
+ const x=c.getContext('2d');x.scale(1.5,1.5);
+ const box=(l,t,w,h,r,fill,line)=>{x.beginPath();x.moveTo(l+r,t);x.arcTo(l+w,t,l+w,t+h,r);x.arcTo(l+w,t+h,l,t+h,r);x.arcTo(l,t+h,l,t,r);x.arcTo(l,t,l+w,t,r);x.closePath();x.fillStyle=fill;x.fill();if(line){x.strokeStyle=line;x.lineWidth=2;x.stroke()}};
+ const tx=(str,l,t,size,color,weight,max,align)=>{x.fillStyle=color;x.textAlign=align||'left';let z=size;do{x.font=`${weight||400} ${z}px system-ui,sans-serif`}while(max&&x.measureText(str).width>max&&--z>12);x.fillText(str,l,t)};
+ box(0,0,W,H,0,'#fbf6ea');box(0,0,W,160,0,'#1b2a5e');
+ tx('PYSS Bumper Draw – Reminder',36,56,30,'#e2bf5c',800,650);
+ tx(titleName(m[0]),36,108,40,'#fff',800,650);tx(memberBlock(sn)+' · '+m[2],36,142,22,'#cbd5e1',400,650);
+ let y=184;
+ box(32,y,656,duesH-24,22,due>0?'#fff7ed':'#f0fdf4',due>0?'#f97316':'#22c55e');
+ const dc=due>0?'#c2410c':'#15803d';tx(due>0?'MEMBERSHIP BALANCE DUE':'MEMBERSHIP DUES',60,y+46,23,dc,800);
+ tx(due>0?n(due):'✓ All cleared',60,y+132,due>0?80:54,dc,800,600);
+ if(pend.length){tx('Pending from '+pend[0][0],60,y+182,24,'#334155',800);
+  pend.forEach(([yr,v],i)=>{const l=56+(i%3)*206,t=y+200+Math.floor(i/3)*112;box(l,t,192,98,16,'#fee2e2','#fecaca');tx(String(yr),l+96,t+38,24,'#7f1d1d',400,0,'center');tx(n(v),l+96,t+76,30,'#7f1d1d',800,170,'center')})}
+ y+=duesH;
+ box(32,y,656,156,22,'#fff','#e7ddc4');
+ if(mine.length){tx('🎟️ YOUR TICKET'+(mine.length>1?'S':''),60,y+46,23,'#1b2a5e',800);tx(mine.map(no=>'No. '+no).join(', '),60,y+116,52,'#2f8a52',800,600)}
+ else{tx('🎟️ TICKETS – ₹500 each · prizes ₹45,000',60,y+46,23,'#1b2a5e',800,600);tx(unsold+' of '+TOTAL+' left',60,y+116,52,'#8a6a14',800,600)}
+ y+=180;
+ if(days>=0){box(32,y,656,126,22,'#c9a13b');
+  tx(days===0?'⏳ Today is the last day!':'⏳ Only '+days+' day'+(days>1?'s':'')+' to go!',360,y+58,44,'#1b2a5e',800,620,'center');
+  tx('Pay 2 years’ membership by 31 December – get 1 ticket FREE',360,y+102,22,'#1b2a5e',600,620,'center');y+=150}
+ box(32,y,656,318,22,'#1b2a5e');tx('🏦 BANK DETAILS',60,y+50,25,'#e2bf5c',800);
+ [['Name','Pravasi Yadhava Seva Samithi'],['Bank','Canara Bank'],['Branch','Camp Bazar Main, Kannur'],['A/c No','0704101121750'],['IFSC','CNRB0000704']].forEach(([k,v],i)=>{const t=y+104+i*46,big=i>2;tx(k,60,t,22,'#cbd5e1',400);tx(v,200,t,big?32:25,'#fff',big?800:600,465)});
+ return c}
+async function cardImage(sn,kind){const say=t=>{const e=remSec.querySelector('.cardmsg');if(e)e.textContent=t};
+ const blob=new Promise((ok,no)=>cardCanvas(sn).toBlob(b=>b?ok(b):no(new Error('image')),'image/png')),name=`PYSS-reminder-${sn}.png`;
+ const save=async()=>{const a=document.createElement('a');a.href=URL.createObjectURL(await blob);a.download=name;document.body.appendChild(a);a.click();a.remove();say('Image saved. Attach it from your gallery or Downloads.')};
+ if(kind==='copy'){try{await navigator.clipboard.write([new ClipboardItem({'image/png':blob})]);say('Copied ✓ Paste it in the WhatsApp chat.')}catch(e){say("This phone can't copy images here. Use Share image.")}return}
+ try{const file=new File([await blob],name,{type:'image/png'});
+  if(navigator.canShare&&navigator.canShare({files:[file]})){await navigator.share({files:[file]});return}await save()}
+ catch(e){if(e.name!=='AbortError')await save()}}
+const cardPanel=sn=>REM.card===sn&&isOwner()&&DUES&&sn in DUES?`<div class="rcard"><img alt="Reminder card for ${esc(MEM[sn][0])}" src="${cardCanvas(sn).toDataURL()}"><div class="acts"><button type="button" class="ibtn solid" data-rimg="copy">Copy image</button><button type="button" class="wa" data-rimg="share">Share image</button></div><div class="hint cardmsg" role="status"></div></div>`:'';
 function remRows(){const C=REM.contacts,has=new Set(Object.values(T).filter(t=>t.sn).map(t=>+t.sn));
  const all=Object.keys(C).map(Number).filter(sn=>MEM[sn]&&C[sn].phone).sort((a,b)=>MEM[a][0].localeCompare(MEM[b][0]));
  const uniq=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>x.localeCompare(y));
@@ -545,11 +587,13 @@ function drawRem(){if(!REM){remSec.hidden=true;remSec.innerHTML='';return}
   <div class="filters"><button class="chip ${f==='todo'?'on':''}" data-rf="todo">Not bought yet (${todo.length})</button><button class="chip ${f==='all'?'on':''}" data-rf="all">Everyone (${sns.length})</button><button class="chip ${nn?'on':''}" data-rf="nonum">No WhatsApp (${nos.length})</button>${cats.map(c=>`<button class="chip ${f==='cat:'+c?'on':''}" data-rf="cat:${esc(c)}">${esc(c)} (${sns.filter(sn=>(CATS[sn]||[]).includes(c)).length})</button>`).join('')}</div>
   <div class="hint">${nn?`${list.length} member${list.length===1?'':'s'} without a WhatsApp number. Collect their numbers and add them to the contacts sheet. ${list.length?'<button type="button" class="ibtn" data-rcopy>Copy list</button>':''}`:`${sent} of ${list.length} reminded${missing>0?` · <button type="button" class="linkbtn" data-rf="nonum">${missing} members have no number</button>`:''}`}</div><div id="remList">`;
  if(nn){remSec.innerHTML=h+(list.length?list.map(sn=>{const m=MEM[sn];return `<div class="rrow"><div class="w"><b>${esc(m[0])}${catTags(sn)}</b><span>S/N ${sn} · ${esc(memberBlock(sn))} · ${esc(m[2])}${dueInfo(sn)}${has.has(sn)?' · has a ticket':''}</span></div></div>`}).join(''):'<div class="empty">Everyone here has a WhatsApp number. 🎉</div>')+'</div></div>';return}
- h+=list.length?list.map(sn=>{const c=REM.contacts[sn],m=MEM[sn];return `<div class="rrow ${c.reminded?'done':''}"><div class="w"><b>${esc(m[0])}${catTags(sn)}</b><span>${esc(memberBlock(sn))} · ${esc(m[2])}${dueInfo(sn)} · +${esc(c.phone)}${has.has(sn)?' · has a ticket':''}${c.reminded?` · <span class="ok">reminded ${esc(fd(c.reminded))}</span>`:''}</span></div><a class="wa" href="${esc(waLink(sn,c))}" target="_blank" rel="noopener" data-rsn="${sn}">${c.reminded?'Send again':'WhatsApp'}</a></div>`}).join(''):`<div class="empty">${f==='todo'&&sns.length?'Everyone here already has a ticket. 🎉':'No members match these filters.'}</div>`;
+ h+=list.length?list.map(sn=>{const c=REM.contacts[sn],m=MEM[sn];return `<div class="rrow ${c.reminded?'done':''}"><div class="w"><b>${esc(m[0])}${catTags(sn)}</b><span>${esc(memberBlock(sn))} · ${esc(m[2])}${dueInfo(sn)} · +${esc(c.phone)}${has.has(sn)?' · has a ticket':''}${c.reminded?` · <span class="ok">reminded ${esc(fd(c.reminded))}</span>`:''}</span></div><span class="racts">${isOwner()&&DUES&&sn in DUES?`<button type="button" class="ibtn" data-rcard="${sn}" aria-expanded="${REM.card===sn}">Card</button>`:''}<a class="wa" href="${esc(waLink(sn,c))}" target="_blank" rel="noopener" data-rsn="${sn}">${c.reminded?'Send again':'WhatsApp'}</a></span></div>${cardPanel(sn)}`}).join(''):`<div class="empty">${f==='todo'&&sns.length?'Everyone here already has a ticket. 🎉':'No members match these filters.'}</div>`;
  remSec.innerHTML=h+'</div></div>'}
 remSec.addEventListener('submit',e=>{e.preventDefault();const p=document.getElementById('remPin').value.trim();if(p)loadContacts(p)});
 remSec.addEventListener('change',e=>{const k=e.target.dataset.rsel;if(!k||!REM)return;REM[k]=e.target.value;if(k==='country')REM.block='';drawRem()});
-remSec.addEventListener('click',e=>{const b=e.target.closest('[data-rclose],[data-rload],[data-rf],[data-rsn],[data-rcopy],[data-rdl],[data-rdues]');if(!b)return;
+remSec.addEventListener('click',e=>{const b=e.target.closest('[data-rclose],[data-rload],[data-rf],[data-rsn],[data-rcopy],[data-rdl],[data-rdues],[data-rcard],[data-rimg]');if(!b)return;
+ if(b.dataset.rcard){const n=+b.dataset.rcard;REM.card=REM.card===n?null:n;drawRem();return}
+ if(b.dataset.rimg){cardImage(REM.card,b.dataset.rimg);return}
  if(b.hasAttribute('data-rdues')){duesState='';drawRem();return}
  if(b.dataset.rdl){ls('pyssDuesFull',b.dataset.rdl);drawRem();return}
  if('rcopy' in b.dataset){const {list}=remRows(),w=[REM.country,REM.block].filter(Boolean).join(' · ');
