@@ -477,7 +477,8 @@ const EN_MSG="Hello {name} 🙏\n\nAs part of the PYSS New Year Membership Campa
 const EN_SOFT='🔔 *Soft reminder* – just reminding you once again 🙏\n\n';
 const titleName=s=>String(s).toLowerCase().replace(/(^|[\s(.])([a-z])/g,(m,a,b)=>a+b.toUpperCase());
 const REM_ERR={no_contacts:'The script has no CONTACTS_SHEET_ID yet. Add it in Apps Script → Project Settings → Script Properties.',contacts_columns:'The contacts sheet needs an S/N column and a WhatsApp column in row 1.',bad_pin:'That PIN is wrong.',locked:'Too many wrong PINs. Try again in 10 minutes.'};
-remBtn.onclick=()=>{if(!REMINDERS_ON)return;if(!REM)REM={contacts:null,filter:'todo',err:'',busy:false};remSec.hidden=false;drawRem();if(PIN&&!REM.contacts){if(ADMIN&&Object.keys(ADMIN).length)REM.contacts=ADMIN,drawRem();else loadContacts()}remSec.scrollIntoView({behavior:'smooth',block:'start'})};
+remBtn.onclick=()=>{if(!REMINDERS_ON)return;DUES=null;if(duesState==='error')duesState='';   // fresh dues each time
+ if(!REM)REM={contacts:null,filter:'todo',err:'',busy:false};remSec.hidden=false;drawRem();if(PIN&&!REM.contacts){if(ADMIN&&Object.keys(ADMIN).length)REM.contacts=ADMIN,drawRem();else loadContacts()}remSec.scrollIntoView({behavior:'smooth',block:'start'})};
 async function loadContacts(pin){REM.busy=true;REM.err='';drawRem();
  try{const res=await callScript({action:'contacts',pin:pin||PIN});REM.busy=false;
   if(!res.ok){if(res.error==='bad_pin'){signOut()}REM.err=res.error==='script_error'?'Sheet script problem: '+(res.message||''):REM_ERR[res.error]||('Could not load numbers ('+res.error+').');drawRem();return}
@@ -487,6 +488,28 @@ function waLink(sn,c){const left=TOTAL-Object.keys(T).length;
  const en=EN_SN.has(+sn),txt=(en?EN_MSG:remMsg()).replace(/\{name\}/g,titleName(MEM[sn][0])).replace(/\{left\}/g,left).replace(/\{link\}/g,location.origin+location.pathname).replace(/\{duelink\}/g,dueLink(sn));
  const msg=(c.reminded?(en?EN_SOFT:SOFT_LINE):'')+txt;
  return 'https://wa.me/'+c.phone+'?text='+encodeURIComponent(msg)}
+// Pending dues per member, for the reminder filter: the opening figures come from the Fund app
+// (same GitHub account), minus the payments recorded in the Payments tab since.
+let DUES=null,duesState='';   // {sn: amount due}; '' | 'loading' | 'error'
+const DUE_BANDS=[['0','Cleared (0)',d=>d<=0],['2000','Up to 2,000',d=>d>0&&d<=2000],['4000','2,001 – 4,000',d=>d>2000&&d<=4000],['6000','4,001 – 6,000',d=>d>4000&&d<=6000],['more','Above 6,000',d=>d>6000]];
+async function loadDues(){if(duesState==='loading')return;duesState='loading';
+ try{const [page,pt,mt]=await Promise.all([fetch(DUES_URL+'index.html?_='+Date.now(),{cache:'no-store'}).then(r=>{if(!r.ok)throw new Error('http');return r.text()}),fetchTab('Payments'),fetchTab('Members').catch(()=>null)]);
+  const RAW=JSON.parse(/const RAW=(\[\[[\s\S]*?\]\]);/.exec(page)[1]),YRS=JSON.parse(/const YRS=(\[[^\]]*\]);/.exec(page)[1]),D={};
+  RAW.forEach(r=>D[r[0]]=r[8]-r[7]);
+  if(mt){const j=gviz(mt),cs=cols(j),ix=k=>cs.findIndex(c=>c&&k.includes(c)),iS=ix(['sn','sno','serial','serialno']),iN=ix(['name','membername']),
+    iJ=ix(['joined','join','joinyear','yearjoined','joiningyear','yearofjoining']),iF=ix(['duesfrom','feefrom','startyear','start','duesstart']),iD=ix(['dueasonoct','dueason','due','dues','openingdue','balance']);
+   const yr=c=>{const v=Math.round(cNum(c));return v>=2000&&v<=2100?v:NaN};
+   if(iS>=0)j.table.rows.forEach(r=>{const c=r.c||[],sn=Math.round(cNum(c[iS]));if(!(sn>0)||sn in D||iN<0||!cText(c[iN]))return;
+    const start=Math.max(yr(c[iF])||yr(c[iJ])||new Date().getFullYear(),YRS[0]),d=iD>=0?Math.round(cNum(c[iD])):NaN;
+    D[sn]=isNaN(d)?YRS.reduce((a,y)=>a+(y<start?0:y-start<2?2400:2000),0):d})}
+  const j=gviz(pt),cs=cols(j),ix=k=>cs.findIndex(c=>c&&k.includes(c)),iS=ix(['sn','sno','serial','serialno']),iA=ix(['amount','amountpaid','paid']);
+  if(iS<0||iA<0)throw new Error('columns');
+  j.table.rows.forEach(r=>{const c=r.c||[],sn=Math.round(cNum(c[iS])),a=Math.round(cNum(c[iA]));if(sn in D&&a>0)D[sn]-=a});
+  DUES=D;duesState=''}
+ catch(e){duesState='error'}
+ drawRem()}
+const dueInfo=sn=>DUES&&sn in DUES?(DUES[sn]>0?' · due '+DUES[sn].toLocaleString('en-US'):' · no dues'):'';
+const inBand=sn=>{const b=DUE_BANDS.find(x=>x[0]===REM.due);return !b||!DUES||(sn in DUES&&b[2](DUES[sn]))};
 function remRows(){const C=REM.contacts,has=new Set(Object.values(T).filter(t=>t.sn).map(t=>+t.sn));
  const all=Object.keys(C).map(Number).filter(sn=>MEM[sn]&&C[sn].phone).sort((a,b)=>MEM[a][0].localeCompare(MEM[b][0]));
  const uniq=a=>[...new Set(a.filter(Boolean))].sort((x,y)=>x.localeCompare(y));
@@ -495,12 +518,13 @@ function remRows(){const C=REM.contacts,has=new Set(Object.values(T).filter(t=>t
  const countries=uniq(pool.map(sn=>MEM[sn][2]));if(REM.country&&!countries.includes(REM.country))REM.country='';
  const byC=a=>a.filter(sn=>!REM.country||MEM[sn][2]===REM.country),inC=byC(pool);
  const blocks=uniq(inC.map(memberBlock));if(REM.block&&!blocks.includes(REM.block))REM.block='';
- const byB=a=>byC(a).filter(sn=>!REM.block||memberBlock(sn)===REM.block);   // country + block narrow every list below
+ const byCB=a=>byC(a).filter(sn=>!REM.block||memberBlock(sn)===REM.block);
+ const byB=a=>byCB(a).filter(inBand),inB=byCB(pool);   // country + block + dues narrow every list below
  const sns=byB(all),nos=byB(noPh),todo=sns.filter(sn=>!has.has(sn)),missing=noPh.length;
  const cats=[...new Set(sns.flatMap(sn=>CATS[sn]||[]))].sort();
  const list=nn?nos:f==='all'?sns:f.startsWith('cat:')?sns.filter(sn=>(CATS[sn]||[]).includes(f.slice(4))):todo;
  const sent=nn?0:list.filter(sn=>C[sn].reminded).length;
- return {list,todo,sns,nos,nn,missing,sent,has,cats,countries,blocks,inC,all:pool}}
+ return {list,todo,sns,nos,nn,missing,sent,has,cats,countries,blocks,inC,inB,all:pool}}
 function drawRem(){if(!REM){remSec.hidden=true;remSec.innerHTML='';return}
  let h=`<div class="rem"><h2>WhatsApp reminders <small><button type="button" class="ibtn" data-rclose>Close</button></small></h2>`;
  if(!REM.contacts){
@@ -510,21 +534,23 @@ function drawRem(){if(!REM){remSec.hidden=true;remSec.innerHTML='';return}
   else h+=`<button class="ibtn solid" type="button" data-rload>Load members</button>`;
   if(REM.err)h+=`<div class="err">${esc(REM.err)}</div>`;
   remSec.innerHTML=h+'</div>';return}
- const {list,todo,sns,nos,nn,missing,sent,has,cats,countries,blocks,inC,all}=remRows(),f=REM.filter||'todo';
+ if(!DUES&&!duesState)loadDues();
+ const {list,todo,sns,nos,nn,missing,sent,has,cats,countries,blocks,inC,inB,all}=remRows(),f=REM.filter||'todo';
  const cnt=(a,k)=>a.filter(k).length;
  const sel=(key,label,opts,from,get)=>`<select class="rsel ${REM[key]?'on':''}" data-rsel="${key}" aria-label="${label}"><option value="">All ${label.toLowerCase()} (${from.length})</option>${opts.map(o=>`<option value="${esc(o)}" ${REM[key]===o?'selected':''}>${esc(o)} (${cnt(from,sn=>get(sn)===o)})</option>`).join('')}</select>`;
  h+=`<div class="hint" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">Dues link shows <span class="seg2" role="group" aria-label="Dues link shows"><button type="button" data-rdl="0" class="${duesFull()?'':'on'}">Balance only</button><button type="button" data-rdl="1" class="${duesFull()?'on':''}">Full history</button></span></div>
   <details class="msg"><summary>See the message</summary><div class="msgtxt">${esc(remMsg().replace(/\{name\}/g,'(member name)').replace(/\{left\}/g,'(tickets left)').replace(/\{link\}/g,location.origin+location.pathname).replace(/\{duelink\}/g,DUES_URL+'#m=(S/N)'))}</div><div class="hint">The same message goes to everyone. A repeat reminder starts with "സോഫ്റ്റ് റിമൈൻഡർ".</div></details>
   <details class="msg"><summary>English message (${[...EN_SN].filter(sn=>MEM[sn]).map(sn=>esc(MEM[sn][0])).join(', ')})</summary><div class="msgtxt">${esc(EN_MSG.replace(/\{name\}/g,'(member name)').replace(/\{left\}/g,'(tickets left)').replace(/\{link\}/g,location.origin+location.pathname).replace(/\{duelink\}/g,DUES_URL+'#m=(S/N)'))}</div></details>
-  <div class="filters">${sel('country','Countries',countries,all,sn=>MEM[sn][2])}${sel('block','Blocks',blocks,inC,memberBlock)}</div>
+  <div class="filters">${sel('country','Countries',countries,all,sn=>MEM[sn][2])}${sel('block','Blocks',blocks,inC,memberBlock)}${DUES?`<select class="rsel ${REM.due?'on':''}" data-rsel="due" aria-label="Pending dues" style="flex:1 1 100%"><option value="">All dues (${inB.length})</option>${DUE_BANDS.map(([k,t,fn])=>`<option value="${k}" ${REM.due===k?'selected':''}>${t} (${cnt(inB,sn=>sn in DUES&&fn(DUES[sn]))})</option>`).join('')}</select>`:duesState==='error'?`<button type="button" class="ibtn" data-rdues>Dues not loaded · Retry</button>`:'<span class="hint">Loading dues…</span>'}</div>
   <div class="filters"><button class="chip ${f==='todo'?'on':''}" data-rf="todo">Not bought yet (${todo.length})</button><button class="chip ${f==='all'?'on':''}" data-rf="all">Everyone (${sns.length})</button><button class="chip ${nn?'on':''}" data-rf="nonum">No WhatsApp (${nos.length})</button>${cats.map(c=>`<button class="chip ${f==='cat:'+c?'on':''}" data-rf="cat:${esc(c)}">${esc(c)} (${sns.filter(sn=>(CATS[sn]||[]).includes(c)).length})</button>`).join('')}</div>
   <div class="hint">${nn?`${list.length} member${list.length===1?'':'s'} without a WhatsApp number. Collect their numbers and add them to the contacts sheet. ${list.length?'<button type="button" class="ibtn" data-rcopy>Copy list</button>':''}`:`${sent} of ${list.length} reminded${missing>0?` · <button type="button" class="linkbtn" data-rf="nonum">${missing} members have no number</button>`:''}`}</div><div id="remList">`;
- if(nn){remSec.innerHTML=h+(list.length?list.map(sn=>{const m=MEM[sn];return `<div class="rrow"><div class="w"><b>${esc(m[0])}${catTags(sn)}</b><span>S/N ${sn} · ${esc(memberBlock(sn))} · ${esc(m[2])}${has.has(sn)?' · has a ticket':''}</span></div></div>`}).join(''):'<div class="empty">Everyone here has a WhatsApp number. 🎉</div>')+'</div></div>';return}
- h+=list.length?list.map(sn=>{const c=REM.contacts[sn],m=MEM[sn];return `<div class="rrow ${c.reminded?'done':''}"><div class="w"><b>${esc(m[0])}${catTags(sn)}</b><span>${esc(memberBlock(sn))} · ${esc(m[2])} · +${esc(c.phone)}${has.has(sn)?' · has a ticket':''}${c.reminded?` · <span class="ok">reminded ${esc(fd(c.reminded))}</span>`:''}</span></div><a class="wa" href="${esc(waLink(sn,c))}" target="_blank" rel="noopener" data-rsn="${sn}">${c.reminded?'Send again':'WhatsApp'}</a></div>`}).join(''):`<div class="empty">${f==='todo'&&sns.length?'Everyone here already has a ticket. 🎉':'No members match these filters.'}</div>`;
+ if(nn){remSec.innerHTML=h+(list.length?list.map(sn=>{const m=MEM[sn];return `<div class="rrow"><div class="w"><b>${esc(m[0])}${catTags(sn)}</b><span>S/N ${sn} · ${esc(memberBlock(sn))} · ${esc(m[2])}${dueInfo(sn)}${has.has(sn)?' · has a ticket':''}</span></div></div>`}).join(''):'<div class="empty">Everyone here has a WhatsApp number. 🎉</div>')+'</div></div>';return}
+ h+=list.length?list.map(sn=>{const c=REM.contacts[sn],m=MEM[sn];return `<div class="rrow ${c.reminded?'done':''}"><div class="w"><b>${esc(m[0])}${catTags(sn)}</b><span>${esc(memberBlock(sn))} · ${esc(m[2])}${dueInfo(sn)} · +${esc(c.phone)}${has.has(sn)?' · has a ticket':''}${c.reminded?` · <span class="ok">reminded ${esc(fd(c.reminded))}</span>`:''}</span></div><a class="wa" href="${esc(waLink(sn,c))}" target="_blank" rel="noopener" data-rsn="${sn}">${c.reminded?'Send again':'WhatsApp'}</a></div>`}).join(''):`<div class="empty">${f==='todo'&&sns.length?'Everyone here already has a ticket. 🎉':'No members match these filters.'}</div>`;
  remSec.innerHTML=h+'</div></div>'}
 remSec.addEventListener('submit',e=>{e.preventDefault();const p=document.getElementById('remPin').value.trim();if(p)loadContacts(p)});
 remSec.addEventListener('change',e=>{const k=e.target.dataset.rsel;if(!k||!REM)return;REM[k]=e.target.value;if(k==='country')REM.block='';drawRem()});
-remSec.addEventListener('click',e=>{const b=e.target.closest('[data-rclose],[data-rload],[data-rf],[data-rsn],[data-rcopy],[data-rdl]');if(!b)return;
+remSec.addEventListener('click',e=>{const b=e.target.closest('[data-rclose],[data-rload],[data-rf],[data-rsn],[data-rcopy],[data-rdl],[data-rdues]');if(!b)return;
+ if(b.hasAttribute('data-rdues')){duesState='';drawRem();return}
  if(b.dataset.rdl){ls('pyssDuesFull',b.dataset.rdl);drawRem();return}
  if('rcopy' in b.dataset){const {list}=remRows(),w=[REM.country,REM.block].filter(Boolean).join(' · ');
   const txt=`PYSS – members without a WhatsApp number${w?' ('+w+')':''}\n`+list.map((sn,i)=>`${i+1}. ${MEM[sn][0]} – S/N ${sn}, ${memberBlock(sn)}, ${MEM[sn][2]}`).join('\n')+'\n\nPlease send their WhatsApp numbers (with country code).';
