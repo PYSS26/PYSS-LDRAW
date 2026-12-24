@@ -519,9 +519,10 @@ const isOwner=()=>!!WHO&&WHO.role==='owner';
 function cardCanvas(sn){const m=MEM[sn],due=DUES[sn],n=v=>v.toLocaleString('en-US'),days=daysLeft();
  const pend=[];let left=due;[...YEARS].reverse().forEach(y=>{if(y<START[sn]||left<=0)return;const v=Math.min(y-START[sn]<2?2400:2000,left);left-=v;pend.unshift([y,v])});
  const mine=Object.values(T).filter(t=>+t.sn===sn).map(t=>t.no),unsold=TOTAL-Object.keys(T).length;
- // Two colours only, navy and gold, on white
+ // Navy and gold on white; only the membership card uses green (paid) and red (pending)
  const NAVY='#1b2a5e',GOLD='#a8842c',GREY='#6b7280',LINE='#e7ddc4';
- const W=720,yrRows=Math.ceil(pend.length/3),countH=days>=0?172:0,duesH=170+(pend.length?44+yrRows*104:0);
+ const last=pend.length?pend[0][0]-1:YEARS[YEARS.length-1],boxes=(last>=START[sn]?[[last,0]]:[]).concat(pend);
+ const W=720,yrRows=Math.ceil(boxes.length/3),countH=days>=0?330:0,duesH=218+(boxes.length?48+yrRows*122:0);
  const H=countH+160+duesH+160+340,c=document.createElement('canvas');c.width=W*1.5;c.height=H*1.5;
  const x=c.getContext('2d');x.scale(1.5,1.5);
  const fill=(l,t,w,h,col)=>{x.fillStyle=col;x.fillRect(l,t,w,h)};
@@ -530,16 +531,26 @@ function cardCanvas(sn){const m=MEM[sn],due=DUES[sn],n=v=>v.toLocaleString('en-U
  fill(0,0,W,H,'#fff');
  let y=0;
  if(days>=0){fill(0,0,W,countH,NAVY);
-  tx(days===0?'Today is the last day':'Only '+days+' day'+(days>1?'s':'')+' to go',360,82,50,'#e2bf5c',800,640,'center');
-  tx('Pay 2 years’ membership by 31 December and get one ticket free',360,132,22,'#fff',400,640,'center');y=countH}
+  const cx=360,cy=132,R=92,ring=(to,col)=>{x.beginPath();x.arc(cx,cy,R,-Math.PI/2,-Math.PI/2+to);x.lineWidth=12;x.lineCap='round';x.strokeStyle=col;x.stroke()};
+  ring(Math.PI*2,'rgba(255,255,255,.18)');if(days>0)ring(Math.PI*2*Math.min(days/30,1),'#e2bf5c');   // ring runs down over the last 30 days
+  x.textBaseline='middle';tx(days===0?'Today':String(days),cx,cy+4,days===0?44:96,'#e2bf5c',800,150,'center');x.textBaseline='alphabetic';
+  tx(days===0?'Last day of the offer':'day'+(days>1?'s':'')+' to go',360,272,32,'#fff',800,640,'center');
+  tx('Pay 2 years’ membership by 31 December and get one ticket free',360,308,20,'#cbd5e1',400,640,'center');y=countH}
  else{fill(0,0,W,6,NAVY)}
  label('PYSS BUMPER DRAW · REMINDER',y+52);
  tx(titleName(m[0]),48,y+100,38,NAVY,800,624);tx(memberBlock(sn)+' · '+m[2],48,y+132,21,GREY,400,624);
  rule(y+156);y+=160;
- label(due>0?'MEMBERSHIP BALANCE DUE':'MEMBERSHIP DUES',y+40);
- tx(due>0?n(due):'All cleared',48,y+122,due>0?76:48,NAVY,800,624);
- if(pend.length){tx('Pending from '+pend[0][0],48,y+164,22,GREY,400);
-  pend.forEach(([yr,v],i)=>{const l=48+(i%3)*212,t=y+182+Math.floor(i/3)*104;x.strokeStyle=LINE;x.lineWidth=1.5;x.strokeRect(l,t,200,90);tx(String(yr),l+100,t+34,20,GREY,400,0,'center');tx(n(v),l+100,t+70,28,NAVY,800,180,'center')})}
+ const box=(l,t,w,h,r,bg,line,lw)=>{x.beginPath();x.moveTo(l+r,t);x.arcTo(l+w,t,l+w,t+h,r);x.arcTo(l+w,t+h,l,t+h,r);x.arcTo(l,t+h,l,t,r);x.arcTo(l,t,l+w,t,r);x.closePath();x.fillStyle=bg;x.fill();x.strokeStyle=line;x.lineWidth=lw;x.stroke()};
+ const owes=due>0,main=owes?'#b91c1c':'#15803d';
+ label('MEMBERSHIP',y+40);
+ box(48,y+58,624,144,20,owes?'#fef2f2':'#f0fdf4',owes?'#ef4444':'#22c55e',3);
+ tx(owes?'BALANCE DUE':'ALL DUES CLEARED',76,y+98,21,main,800);tx(owes?n(due):'✓ 0',76,y+176,70,main,800,560);
+ if(boxes.length){tx(pend.length?(last>=START[sn]?'Paid up to '+last+' · ':'')+'pending from '+pend[0][0]:'Paid up to '+last,48,y+240,24,'#334155',800,624);
+  boxes.forEach(([yr,v],i)=>{const l=48+(i%3)*212,t=y+258+Math.floor(i/3)*122,paid=!v,fee=yr-START[sn]<2?2400:2000,part=!paid&&v<fee;
+   box(l,t,200,110,16,paid?'#dcfce7':'#fee2e2',paid?'#bbf7d0':'#fecaca',1.5);
+   tx(String(yr),l+100,t+36,23,paid?'#14532d':'#7f1d1d',400,0,'center');
+   tx(paid?'✓ Paid':n(v),l+100,t+(part?70:80),paid?32:28,paid?'#14532d':'#7f1d1d',800,180,'center');
+   if(part)tx('of '+n(fee),l+100,t+96,17,'#7f1d1d',600,0,'center')})}
  y+=duesH;rule(y-4);
  if(mine.length){label('YOUR TICKET'+(mine.length>1?'S':''),y+40);tx(mine.map(no=>'No. '+no).join(', '),48,y+100,44,NAVY,800,624)}
  else{label('TICKETS · ₹500 EACH · PRIZES ₹45,000',y+40);tx(unsold+' of '+TOTAL+' left',48,y+100,44,NAVY,800,624)}
